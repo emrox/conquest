@@ -4,7 +4,7 @@ A browser version of Conquest v2.1, the 1994 DOS strategy game by David Burns.
 Two to eight commanders, human or computer, fight over a map in the style of Risk.
 Computer commanders play balanced, aggressive or defensive.
 
-![Crimson attacks from the Western United States in round 5 on the World map](docs/screenshot.webp)
+![Crimson attacks from the Northwest Territory in round 5 on the World map](docs/screenshot.webp)
 
 ## Run it
 

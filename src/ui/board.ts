@@ -13,6 +13,12 @@ export function climateClass(map: MapDefinition): string {
 /** Land nobody owns yet. */
 const NEUTRAL = '#aeb6c4';
 
+/** A third of the way to white, for the selected territory. */
+function lighten(color: string): string {
+  const channels = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
+  return `rgb(${channels.map((channel) => Math.round(channel + (255 - channel) / 3)).join()})`;
+}
+
 function wrapLabel(name: string): string[] {
   const words = name.split(' ');
   const lines: string[] = [];
@@ -130,13 +136,19 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
     }
   }
 
-  // Highlighted outlines are painted last so a neighbour cannot cover half of them.
+  const colorOf = (id: string): string => {
+    const { owner } = state.territories[id];
+    const color = owner !== null ? state.players[owner].color : NEUTRAL;
+    return id === selectedForDisplay ? lighten(color) : color;
+  };
+
+  // Highlighted outlines are painted last so a neighbour cannot cover half of them, the selected one on top.
   const territoryShapes: string[] = [];
   const highlightedShapes: string[] = [];
+  let selectedShape = '';
   for (const territory of map.territories) {
     const t = state.territories[territory.id];
     const owner = t.owner !== null ? state.players[t.owner] : null;
-    const color = owner ? owner.color : NEUTRAL;
     const continent = map.continents.find((candidate) => candidate.id === territory.continent);
     const classes = ['territory'];
     if (selectedForDisplay === territory.id) classes.push('selected');
@@ -150,15 +162,17 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
     const ownerText = owner ? `${owner.name} — ${t.armies} ${t.armies === 1 ? 'army' : 'armies'}` : 'Unclaimed';
     const capitalText = territory.capital ? ` · Capital (+${CAPITAL_BONUS} armies per turn)` : '';
     const tooltip = `${territory.name} · ${continent?.name ?? ''} · ${ownerText}${capitalText}`;
-    const highlighted = actionable.has(territory.id) || targets.has(territory.id) || selectedForDisplay === territory.id;
-
-    (highlighted ? highlightedShapes : territoryShapes).push(`
-      <g class="${classes.join(' ')}" data-action="territory" data-id="${territory.id}" style="--territory-color:${color}">
+    const highlighted = actionable.has(territory.id) || targets.has(territory.id);
+    const shape = `
+      <g class="${classes.join(' ')}" data-action="territory" data-id="${territory.id}" style="--territory-color:${colorOf(territory.id)}">
         <title>${escapeHtml(tooltip)}</title>
         <path class="territory-shape" d="${data.shapes[territory.id]}" />
+        ${selectedForDisplay === territory.id ? `<path class="selected-ring" d="${data.shapes[territory.id]}" />` : ''}
         ${targets.has(territory.id) ? `<path class="ants" d="${data.shapes[territory.id]}" />` : ''}
       </g>
-    `);
+    `;
+    if (selectedForDisplay === territory.id) selectedShape = shape;
+    else (highlighted ? highlightedShapes : territoryShapes).push(shape);
   }
 
   const lanes = data.seaLanes
@@ -171,16 +185,14 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
 
   const labels = map.territories
     .map((territory) => {
-      const { armies, owner } = state.territories[territory.id];
-      const color = owner !== null ? state.players[owner].color : NEUTRAL;
-      const selected = selectedForDisplay === territory.id ? ' selected' : '';
+      const { armies } = state.territories[territory.id];
       const lines = wrapLabel(territory.name);
       const armyY = territory.y - (lines.length * 11 - 9) / 2;
       const nameLines = lines
         .map((line, index) => `<tspan x="${territory.x}" y="${armyY + 12 + index * 11}">${escapeHtml(line)}</tspan>`)
         .join('');
       return `
-      <g class="territory-marker${selected}" data-action="territory" data-id="${territory.id}" style="--territory-color:${color}">
+      <g class="territory-marker" data-action="territory" data-id="${territory.id}" style="--territory-color:${colorOf(territory.id)}">
         ${territory.capital ? `<path class="capital" transform="translate(${territory.x - 10 - String(armies).length * 4.5 - 6},${armyY - 11}) scale(0.72)" d="${CROWN}" />` : ''}
         <text class="army-count" x="${territory.x + (territory.capital ? 6 : 0)}" y="${armyY}" style="font-size:${armies >= 100 ? 13 : 16}px">${armies}</text>
         <text class="territory-label">${nameLines}</text>
@@ -205,7 +217,7 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
       <g class="lane-layer">${lanes}</g>
       <g class="territory-layer">${territoryShapes.join('')}</g>
       <path class="continent-border" d="${data.continentBorders}" />
-      <g class="territory-layer">${highlightedShapes.join('')}</g>
+      <g class="territory-layer">${highlightedShapes.join('')}${selectedShape}</g>
       ${renderTerrain(map)}
       <g class="labels-layer">${labels}</g>`,
   );

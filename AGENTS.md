@@ -70,7 +70,8 @@ TypeScript is strict with `noUnusedLocals` and `noUnusedParameters` enabled.
 - `board.ts` — pure SVG string rendering for the board, the setup map and the taskbar
   thumbnails: shallow water, region-tinted coastlines, territory outlines with owner fill,
   sea lanes, army count/name labels (also click targets), and interaction state classes
-  (`selected`, `actionable`, `target`, `hit-from`/`hit-to`; targets get an extra `ants` path).
+  (`selected`, `actionable`, `target`, `hit-from`/`hit-to`; the selected territory gets an
+  extra `selected-ring` path, targets an `ants` path).
 - `windows.ts` — parts shared by all screens: wordmark (an outlined path, no font), crown,
   `renderWindow` (a `<details>`, so folding needs no script), `renderSlider`.
 - `gameView.ts` — game shell HTML: map with legend, windows (turn, forces, dispatches), taskbar.
@@ -234,7 +235,8 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
   `UiState`.
 - Visual language: the map is the desktop. Flat sea as page background (`--sea`, per
   `.climate-*`), square light windows with navy title bars, a taskbar below, navy as the
-  selection colour. No gradients, glass, rounded cards or small labels above headings.
+  selection colour in lists. A selected territory keeps its owner's colour, lighter and
+  with a navy outline. No gradients, glass, rounded cards or small labels above headings.
   Icons are drawn as SVG. Avoid external fonts/assets and `color-mix`.
 - Map labels are dark (`#0d2a33`) on the owner's or region's colour, so new commander and
   region colours need a contrast of at least 4.5 against it. `normalizeSetup` replaces

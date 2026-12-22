@@ -91,6 +91,16 @@ describe('UI rendering', () => {
     expect(shell).toContain('Red &lt;script&gt;');
   });
 
+  it('keeps the owner colour of a selected territory, only lighter', () => {
+    const map = getMap('europe');
+    const state = makeState();
+    const [id] = Object.keys(state.territories).filter((key) => state.territories[key].owner === 0);
+    const board = renderBoardSvg(state, map, { ...createUiState(), selectedId: id });
+    expect(board).toContain('class="selected-ring"');
+    expect(board).toContain(`data-id="${id}" style="--territory-color:rgb(238,133,136)"`);
+    expect(renderBoardSvg(state, map, createUiState())).not.toContain('selected-ring');
+  });
+
   it('renders each overlay type', () => {
     const map = getMap('europe');
     const state = makeState();

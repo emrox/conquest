@@ -769,6 +769,7 @@ input[type='range']::-moz-range-thumb {
 .map-frame,
 .sea-lane,
 .continent-border,
+.selected-ring,
 .ants {
   pointer-events: none;
 }
@@ -817,9 +818,15 @@ input[type='range']::-moz-range-thumb {
 }
 
 .territory.selected .territory-shape {
-  fill: var(--navy);
   stroke: #fff;
-  stroke-width: 3;
+  stroke-width: 6;
+}
+
+.selected-ring {
+  fill: none;
+  stroke: var(--navy);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
 }
 
 .territory.target .territory-shape {
@@ -872,15 +879,6 @@ input[type='range']::-moz-range-thumb {
 
 .capital {
   fill: #0d2a33;
-}
-
-.territory-marker.selected {
-  --territory-color: var(--navy) !important;
-}
-
-.territory-marker.selected text,
-.territory-marker.selected .capital {
-  fill: #fff;
 }
 
 .capital-badge circle {
