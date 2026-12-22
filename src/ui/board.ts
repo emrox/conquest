@@ -1,5 +1,5 @@
 import { getAttackTargets, getFreeMoveTargets } from '../game/engine';
-import { MAP_POLYGONS } from '../game/maps/polygons';
+import { getPolygons } from '../game/maps';
 import type { GameState, MapDefinition } from '../game/types';
 import type { UiState } from './types';
 import { escapeHtml } from './dom';
@@ -25,7 +25,7 @@ function wrapLabel(name: string): string[] {
 
 /** Everything below the territories: sea, grid, coastlines tinted per continent, unplayable land. */
 function renderBackdrop(map: MapDefinition): string {
-  const data = MAP_POLYGONS[map.id];
+  const data = getPolygons(map.id);
   const land = `land-${map.id}`;
   const continentCoasts = map.continents
     .map((continent) => {
@@ -52,7 +52,7 @@ function renderBackdrop(map: MapDefinition): string {
 }
 
 export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState): string {
-  const data = MAP_POLYGONS[map.id];
+  const data = getPolygons(map.id);
   const player = state.players[state.currentPlayerIndex];
   const humanTurn = player?.type === 'human' && state.phase !== 'gameover';
 
@@ -164,7 +164,7 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
 }
 
 export function renderMapPreviewSvg(map: MapDefinition): string {
-  const data = MAP_POLYGONS[map.id];
+  const data = getPolygons(map.id);
   const colors = new Map(map.continents.map((continent) => [continent.id, continent.color]));
   const shapes = map.territories
     .map((t) => `<path class="preview-shape" d="${data.shapes[t.id]}" fill="${colors.get(t.continent)}" />`)

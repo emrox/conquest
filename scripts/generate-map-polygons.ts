@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { MAPS } from '../src/game/maps';
+import { line, type Point } from '../src/game/maps/path';
 import type { MapDefinition } from '../src/game/types';
 
 const SOURCE_URL =
@@ -26,11 +27,6 @@ const MAPSHAPER = 'mapshaper@0.8.25';
 
 /** Land inside the frame that belongs to no territory; drawn as scenery. */
 const SCENERY = '_scenery';
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 type Ring = [number, number][];
 type Project = (lon: number, lat: number) => Point;
@@ -273,20 +269,6 @@ function buildShapes(map: MapDefinition, source: MapSource, provinces: Province[
 }
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-const tenths = (value: number) => Math.round(value * 10);
-
-/** Path data with relative steps, about 40% smaller than absolute coordinates. */
-function line(points: Point[]): string {
-  let [px, py] = [0, 0];
-  const steps = points.map((p, i) => {
-    const [x, y] = [tenths(p.x), tenths(p.y)];
-    const step = `${(x - px) / 10},${(y - py) / 10}`;
-    [px, py] = [x, y];
-    return (i === 0 ? 'M' : i === 1 ? 'l' : ' ') + step;
-  });
-  return steps.join('');
-}
-
 function shapePath(polygons: Ring[][]): string {
   return polygons
     .flat()

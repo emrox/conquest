@@ -1,15 +1,38 @@
 import type { MapDefinition } from '../types';
 import { europeMap } from './europe';
+import { MAP_POLYGONS, type PolygonData } from './polygons';
+import { generateRandomMap, parseRandomMapId, type RandomMap } from './random';
 import { worldMap } from './world';
 
 export const MAPS: MapDefinition[] = [worldMap, europeMap];
 
+// One entry is enough: the setup preview and the running game never need two at once.
+let lastRandom: RandomMap | null = null;
+
+function getRandomMap(mapId: string): RandomMap | null {
+  if (lastRandom?.map.id !== mapId) {
+    const config = parseRandomMapId(mapId);
+    if (!config) return null;
+    lastRandom = generateRandomMap(config);
+  }
+  return lastRandom;
+}
+
+/** Finds a built-in map, or rebuilds a random one from its code. */
 export function getMap(mapId: string): MapDefinition {
-  const map = MAPS.find((candidate) => candidate.id === mapId);
+  const map = MAPS.find((candidate) => candidate.id === mapId) ?? getRandomMap(mapId)?.map;
   if (!map) {
     throw new Error(`Unknown map: ${mapId}`);
   }
   return map;
+}
+
+export function getPolygons(mapId: string): PolygonData {
+  const polygons = MAP_POLYGONS[mapId] ?? getRandomMap(mapId)?.polygons;
+  if (!polygons) {
+    throw new Error(`No outlines for map: ${mapId}`);
+  }
+  return polygons;
 }
 
 export function validateMap(map: MapDefinition): string[] {

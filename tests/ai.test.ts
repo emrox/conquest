@@ -95,6 +95,13 @@ describe('AI simulation', () => {
     expect(state.winnerId).not.toBeNull();
   });
 
+  it.each(['random1-11-12-20-4-pangaea-few', 'random1-12-60-80-10-islands-few', 'random1-13-36-55-6-continents-many'])(
+    'finishes a game on %s',
+    (mapId) => {
+      expect(simulate({}, 'weighted', 4, mapId).winnerId).not.toBeNull();
+    },
+  );
+
   it('finishes a game on the world map', () => {
     const state = simulate({}, 'weighted', 4, 'world');
     expect(state.phase).toBe('gameover');

@@ -7,6 +7,8 @@ const SETUP_KEY = 'conquest.setup.v1';
 
 export interface SetupConfig {
   mapId: string;
+  /** Code of the random map on offer, kept while another map is selected. */
+  randomMapId: string;
   players: PlayerConfig[];
   options: GameOptions;
 }

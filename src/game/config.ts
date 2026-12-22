@@ -1,3 +1,4 @@
+import type { Landform, SeaRoutes } from './maps/random';
 import type { AiStyle, AttackScoring, GameOptions, Objective } from './types';
 
 export const PLAYER_COLORS = [
@@ -37,6 +38,18 @@ export const ATTACK_SCORING_LABELS: Record<AttackScoring, string> = {
   random: 'Wildly Random',
   dice: 'Simulated Dice',
   logic: 'Pure Logic',
+};
+
+export const LANDFORM_LABELS: Record<Landform, string> = {
+  pangaea: 'One main continent',
+  continents: 'Several continents',
+  islands: 'Many islands',
+};
+
+export const SEA_ROUTE_LABELS: Record<SeaRoutes, string> = {
+  few: 'Only where needed',
+  normal: 'Some shortcuts',
+  many: 'Many shortcuts',
 };
 
 export const AI_STYLE_LABELS: Record<AiStyle, string> = {

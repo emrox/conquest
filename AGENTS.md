@@ -36,10 +36,13 @@ TypeScript is strict with `noUnusedLocals` and `noUnusedParameters` enabled.
   `GameOptions`, `AttackResult`, `LogEntry`, etc.
 - `config.ts` — player color palette/names, default options, option labels,
   objective presets and conversion helpers.
-- `maps/` — handcrafted map definitions:
+- `rng.ts` — the seeded `nextRandom` step shared by combat and the map generator.
+- `maps/` — map definitions:
   - `world.ts` — 42 territories / 6 continents.
   - `europe.ts` — 27 territories / 7 regions.
   - `index.ts` — `MAPS`, `getMap(id)`, and `validateMap(map)`.
+  - `random.ts` — random map generator (see "Random maps").
+  - `path.ts` — `line()`, SVG path data shared by `random.ts` and the generator script.
   - `polygons.ts` — generated territory outlines (see below). Do not hand-edit;
     regenerate with `scripts/generate-map-polygons.ts`.
 - `engine.ts` — the complete rules engine. Mutates `GameState` in place and
@@ -87,6 +90,7 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
 - `maps.test.ts` — runs `validateMap` on every map plus structural checks.
 - `engine.test.ts` — rules tests; directly mutates fixture state to set up
   deterministic scenarios.
+- `random-map.test.ts` — random maps honour every setting across a grid of configs.
 - `ai.test.ts` — full synchronous AI simulations; each must reach gameover in
   fewer than 30,000 steps.
 - `ui-render.test.ts` — exercises pure HTML render functions and XSS escaping;
@@ -116,6 +120,18 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
   mismatches and `maps.test.ts` fails on them, so after changing adjacency,
   `width`/`height` or the province table, regenerate:
   `npx esbuild scripts/generate-map-polygons.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/generate-map-polygons.mjs --log-level=error && node node_modules/.cache/generate-map-polygons.mjs`
+
+### Random maps
+
+- A random map's id is its complete recipe (`random1-seed-territories-water-regions-
+  landform-seaRoutes`). `getMap(id)`/`getPolygons(id)` rebuild it on demand, so saves
+  and rematches store nothing else. Outlines must always be read via `getPolygons`.
+- Any change to `random.ts` that alters what an existing code produces must bump
+  `VERSION`; saves on old codes are then rejected instead of loading a different map.
+- Generation must stay deterministic across browsers: take randomness only from the
+  passed `random`, and use only `+ - * /` and `Math.sqrt` on coordinates.
+- The setup form updates in place (`applyRandomMap` in `app.ts`), because a full
+  `renderScreen` would drop the slider being dragged.
 
 ### Rules engine behavior
 

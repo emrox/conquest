@@ -1,4 +1,5 @@
 import { getMap } from './maps';
+import { nextRandom } from './rng';
 import type {
   AttackResult,
   ContinentDefinition,
@@ -34,14 +35,6 @@ function territoryDef(map: MapDefinition, id: string): TerritoryDefinition {
 
 function plural(count: number, singular: string, pluralForm: string): string {
   return count === 1 ? singular : pluralForm;
-}
-
-function nextRandom(state: GameState): number {
-  state.rngState = (state.rngState + 0x6d2b79f5) >>> 0;
-  let t = state.rngState;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
 function rollDie(state: GameState): number {

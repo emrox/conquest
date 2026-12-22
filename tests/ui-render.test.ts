@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, endTurn } from '../src/game/engine';
 import { getMap } from '../src/game/maps';
+import { parseRandomMapId } from '../src/game/maps/random';
 import { renderBoardSvg, renderMapPreviewSvg } from '../src/ui/board';
 import { renderGameView } from '../src/ui/gameView';
 import { renderOverlay } from '../src/ui/modals';
@@ -40,10 +41,12 @@ describe('UI rendering', () => {
   it('normalizes malformed stored setup data', () => {
     const normalized = normalizeSetup({
       mapId: 'missing',
+      randomMapId: 'random1-<b>',
       players: [{ name: 'Only', color: 'bad', type: 'human', style: 'defensive' }],
       options: { ...defaultSetup().options, attackScoring: 'nonsense' as never },
     });
     expect(normalized.mapId).toBe('world');
+    expect(parseRandomMapId(normalized.randomMapId)).not.toBeNull();
     expect(normalized.players.length).toBe(2);
     expect(normalized.options.attackScoring).toBe('weighted');
   });

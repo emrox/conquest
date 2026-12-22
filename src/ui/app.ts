@@ -15,6 +15,7 @@ import {
   skipFreeMove,
 } from '../game/engine';
 import { getMap, MAPS } from '../game/maps';
+import { parseRandomMapId, randomMapId, type Landform, type SeaRoutes } from '../game/maps/random';
 import {
   clearSavedGame,
   loadGame,
@@ -24,10 +25,18 @@ import {
   type SetupConfig,
 } from '../game/persistence';
 import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, GameState, NewGameConfig, PlacementMode } from '../game/types';
+import { renderMapPreviewSvg } from './board';
 import { clamp, escapeHtml } from './dom';
 import { renderGameView } from './gameView';
 import { renderOverlay } from './modals';
-import { defaultPlayer, normalizeSetup, renderSetupScreen } from './setupView';
+import {
+  defaultPlayer,
+  normalizeSetup,
+  randomSeed,
+  renderArenaHint,
+  renderRandomSummary,
+  renderSetupScreen,
+} from './setupView';
 import { createUiState, type ModalKind, type UiState } from './types';
 
 function cloneOptions(options: GameOptions): GameOptions {
@@ -284,6 +293,14 @@ export class ConquestApp {
         }
         return;
       }
+      case 'select-random-map':
+        this.setup.mapId = this.setup.randomMapId;
+        this.renderScreen();
+        return;
+      case 'shuffle-map':
+        this.randomField('seed').value = String(randomSeed());
+        this.applyRandomMap();
+        return;
       case 'cycle-color': {
         const index = Number(actionEl.dataset.playerIndex);
         const player = this.setup.players[index];
@@ -398,6 +415,11 @@ export class ConquestApp {
       return;
     }
 
+    if (el.dataset.field?.startsWith('random-')) {
+      this.applyRandomMap();
+      return;
+    }
+
     switch (el.dataset.input) {
       case 'deploy-count': {
         const max = Number(el.max || 1);
@@ -426,6 +448,42 @@ export class ConquestApp {
     }
   }
 
+  private randomField(name: string): HTMLInputElement {
+    return this.root.querySelector<HTMLInputElement>(`[data-field="random-${name}"]`)!;
+  }
+
+  /**
+   * Rebuilds the random map from its form and selects it. Only the parts around the
+   * controls are replaced: a full render would drop the slider being dragged.
+   */
+  private applyRandomMap(): void {
+    this.setup.randomMapId = randomMapId({
+      seed: Number(this.randomField('seed').value),
+      territories: Number(this.randomField('territories').value),
+      water: Number(this.randomField('water').value),
+      regions: Number(this.randomField('regions').value),
+      landform: this.randomField('landform').value as Landform,
+      seaRoutes: this.randomField('seaRoutes').value as SeaRoutes,
+    });
+    this.setup.mapId = this.setup.randomMapId;
+
+    const map = getMap(this.setup.mapId);
+    const preview = this.root.querySelector<HTMLElement>('#random-map-preview')!;
+    preview.innerHTML = renderMapPreviewSvg(map);
+    this.root.querySelector('#random-map-summary')!.innerHTML = renderRandomSummary(map);
+    this.root.querySelector('#arena-hint')!.innerHTML = renderArenaHint(map);
+    // Small maps limit the regions. The label shows the real number; the slider keeps the wish.
+    const config = parseRandomMapId(this.setup.randomMapId)!;
+    this.updateSliderOutput('#random-territories-value', String(config.territories));
+    this.updateSliderOutput('#random-water-value', `${config.water}%`);
+    this.updateSliderOutput('#random-regions-value', String(config.regions));
+    for (const card of this.root.querySelectorAll('.map-card')) {
+      const selected = card.contains(preview);
+      card.classList.toggle('selected', selected);
+      (selected ? preview : card).setAttribute('aria-pressed', String(selected));
+    }
+  }
+
   private updateSliderOutput(selector: string, value: string): void {
     const output = this.root.querySelector<HTMLElement>(selector);
     if (output) output.textContent = value;
@@ -444,6 +502,10 @@ export class ConquestApp {
     const value = el.value;
 
     switch (field) {
+      case 'random-seed':
+        // Out-of-range input was clamped for the map; show the seed that is really used.
+        el.value = String(parseRandomMapId(this.setup.randomMapId)!.seed);
+        return;
       case 'player-type': {
         const index = Number(el.dataset.playerIndex);
         const player = this.setup.players[index];

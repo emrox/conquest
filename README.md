@@ -27,6 +27,8 @@ npm run preview # serve the production build
 - **Two maps:** World (42 territories, 6 regions) and Europe (27 territories,
   7 regions), drawn from real coastlines and borders with dotted sea lanes.
   Map data: [Natural Earth](https://www.naturalearthdata.com) (public domain).
+- **Random maps:** choose territories (12–60), water (20–80%), regions, land shape
+  and sea routes. The same settings and seed always give the same map.
 - **2–8 players:** mix local human commanders with computer opponents.
 - **AI commanders:** Balanced, Aggressive, and Defensive styles.
 - **Three-phase turns:** Placement, Attack, and Freemove, like the original.

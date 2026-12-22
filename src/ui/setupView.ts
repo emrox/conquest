@@ -2,15 +2,18 @@ import {
   AI_STYLE_LABELS,
   ATTACK_SCORING_LABELS,
   DEFAULT_OPTIONS,
+  LANDFORM_LABELS,
   OBJECTIVE_PRESETS,
   PLAYER_COLORS,
   PLAYER_NAMES,
+  SEA_ROUTE_LABELS,
   objectiveToPresetId,
   presetIdToObjective,
 } from '../game/config';
-import { MAPS } from '../game/maps';
+import { getMap, MAPS } from '../game/maps';
+import { parseRandomMapId, RANDOM_MAP_LIMITS, randomMapId } from '../game/maps/random';
 import type { SetupConfig } from '../game/persistence';
-import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, PlacementMode, PlayerConfig } from '../game/types';
+import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, MapDefinition, PlacementMode, PlayerConfig } from '../game/types';
 import { renderMapPreviewSvg } from './board';
 import { escapeHtml } from './dom';
 
@@ -23,9 +26,25 @@ export function defaultPlayer(index: number, type: PlayerConfig['type'] = index 
   };
 }
 
+export function randomSeed(): number {
+  return 1 + Math.floor(Math.random() * RANDOM_MAP_LIMITS.seed.max);
+}
+
+function defaultRandomMapId(): string {
+  return randomMapId({
+    seed: randomSeed(),
+    territories: 36,
+    water: 55,
+    regions: 6,
+    landform: 'continents',
+    seaRoutes: 'normal',
+  });
+}
+
 export function defaultSetup(): SetupConfig {
   return {
     mapId: 'world',
+    randomMapId: defaultRandomMapId(),
     players: [defaultPlayer(0, 'human'), defaultPlayer(1, 'ai'), defaultPlayer(2, 'ai'), defaultPlayer(3, 'ai')],
     options: {
       ...DEFAULT_OPTIONS,
@@ -73,7 +92,8 @@ function normalizeOptions(candidate: Partial<GameOptions> | undefined): GameOpti
 
 export function normalizeSetup(candidate: SetupConfig | null): SetupConfig {
   if (!candidate) return defaultSetup();
-  const mapId = MAPS.some((map) => map.id === candidate.mapId) ? candidate.mapId : 'world';
+  const randomId = parseRandomMapId(String(candidate.randomMapId)) ? candidate.randomMapId : defaultRandomMapId();
+  const mapId = [randomId, ...MAPS.map((map) => map.id)].includes(candidate.mapId) ? candidate.mapId : 'world';
   const sourcePlayers = Array.isArray(candidate.players) ? candidate.players : [];
   const players: PlayerConfig[] = sourcePlayers.slice(0, 8).map((player, index) => {
     const fallback = defaultPlayer(index);
@@ -93,21 +113,84 @@ export function normalizeSetup(candidate: SetupConfig | null): SetupConfig {
   }
   return {
     mapId,
+    randomMapId: randomId,
     players,
     options: normalizeOptions(candidate.options),
   };
 }
 
+function renderContinentChips(map: MapDefinition): string {
+  return map.continents
+    .map(
+      (continent) =>
+        `<span class="continent-chip"><span class="continent-dot" style="background:${continent.color}"></span>${escapeHtml(continent.name)} <b>+${continent.bonus}</b></span>`,
+    )
+    .join('');
+}
+
+export function renderRandomSummary(map: MapDefinition): string {
+  return `
+    <div class="map-card-head">
+      <span class="map-card-title">${escapeHtml(map.name)}</span>
+      <span class="map-chip">Random map</span>
+      <span class="map-chip">${map.territories.length} territories</span>
+    </div>
+    <div class="continent-chips">${renderContinentChips(map)}</div>
+  `;
+}
+
+export function renderArenaHint(map: MapDefinition): string {
+  return `The selected arena has <strong>${map.territories.length}</strong> territories grouped into <strong>${map.continents.length}</strong> regions.`;
+}
+
+function renderRandomCard(setup: SetupConfig): string {
+  const config = parseRandomMapId(setup.randomMapId)!;
+  const map = getMap(setup.randomMapId);
+  const selected = setup.mapId === setup.randomMapId;
+  const slider = (field: 'territories' | 'water' | 'regions', label: string, unit = '') => `
+    <label class="field">
+      <span>${label}</span>
+      <span class="slider-row">
+        <input type="range" min="${RANDOM_MAP_LIMITS[field].min}" max="${RANDOM_MAP_LIMITS[field].max}" value="${config[field]}" data-field="random-${field}" />
+        <output class="slider-value" id="random-${field}-value">${config[field]}${unit}</output>
+      </span>
+    </label>`;
+  const select = (field: 'landform' | 'seaRoutes', label: string, labels: Record<string, string>) => `
+    <label class="field">
+      <span>${label}</span>
+      <select data-field="random-${field}">
+        ${Object.entries(labels)
+          .map(([value, text]) => `<option value="${value}"${config[field] === value ? ' selected' : ''}>${text}</option>`)
+          .join('')}
+      </select>
+    </label>`;
+  return `
+    <div class="map-card random-card${selected ? ' selected' : ''}">
+      <button type="button" class="map-preview-wrap" id="random-map-preview" data-action="select-random-map" aria-pressed="${selected}" aria-label="Play on the random map">${renderMapPreviewSvg(map)}</button>
+      <div class="map-card-body">
+        <div id="random-map-summary">${renderRandomSummary(map)}</div>
+        <div class="random-controls">
+          ${slider('territories', 'Territories')}
+          ${slider('water', 'Water', '%')}
+          ${slider('regions', 'Regions')}
+          ${select('landform', 'Land', LANDFORM_LABELS)}
+          ${select('seaRoutes', 'Sea routes', SEA_ROUTE_LABELS)}
+          <div class="field">
+            <label for="random-seed">Seed</label>
+            <span class="seed-row">
+              <input type="number" id="random-seed" min="${RANDOM_MAP_LIMITS.seed.min}" max="${RANDOM_MAP_LIMITS.seed.max}" value="${config.seed}" data-field="random-seed" />
+              <button type="button" class="btn subtle" data-action="shuffle-map">Shuffle</button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): string {
-  const selectedMap = MAPS.find((map) => map.id === setup.mapId) ?? MAPS[0];
   const mapCards = MAPS.map((map) => {
     const selected = map.id === setup.mapId;
-    const continentChips = map.continents
-      .map(
-        (continent) =>
-          `<span class="continent-chip"><span class="continent-dot" style="background:${continent.color}"></span>${escapeHtml(continent.name)} <b>+${continent.bonus}</b></span>`,
-      )
-      .join('');
     return `
       <button type="button" class="map-card${selected ? ' selected' : ''}" data-action="select-map" data-map-id="${map.id}" aria-pressed="${selected}">
         <div class="map-preview-wrap">${renderMapPreviewSvg(map)}</div>
@@ -117,7 +200,7 @@ export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): st
             <span class="map-chip">${map.territories.length} territories</span>
           </div>
           <p class="map-description">${escapeHtml(map.description)}</p>
-          <div class="continent-chips">${continentChips}</div>
+          <div class="continent-chips">${renderContinentChips(map)}</div>
         </div>
       </button>
     `;
@@ -203,7 +286,7 @@ export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): st
             <h2>Arena</h2>
             <span class="panel-subtitle">Choose your battlefield</span>
           </div>
-          <div class="map-cards">${mapCards}</div>
+          <div class="map-cards">${mapCards}${renderRandomCard(setup)}</div>
         </section>
 
         <section class="panel players-panel">
@@ -254,7 +337,7 @@ export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): st
               <select data-field="max-new-armies">${maxNewChoices}</select>
             </label>
           </div>
-          <p class="hint">The selected arena has <strong>${selectedMap.territories.length}</strong> territories grouped into <strong>${selectedMap.continents.length}</strong> regions.</p>
+          <p class="hint" id="arena-hint">${renderArenaHint(getMap(setup.mapId))}</p>
         </section>
       </div>
 
