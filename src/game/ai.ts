@@ -65,6 +65,7 @@ function scorePlacementTarget(
     score += 4 + continent.bonus;
   }
 
+  if (territory.capital && enemies.length > 0) score += 5;
   if (player.style === 'aggressive' && enemies.length > 0) score += 2;
   if (player.style === 'defensive' && enemies.length > 0) score += 2.5;
 
@@ -187,6 +188,7 @@ export function chooseAttack(
       let score = advantage * 1.5 + (20 - toArmies) * 0.3;
       if (toArmies === 1) score += 5;
       if (eliminates) score += 25;
+      if (toDef.capital) score += 7;
       if (completesContinent) score += 18 + targetContinent.bonus * 2;
       else if (targetContinent.owned >= targetContinent.total - 2) score += 4;
       if (scoring === 'weighted' && fromArmies > toArmies) score += 1.5;

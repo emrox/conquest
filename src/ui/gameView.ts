@@ -8,6 +8,7 @@ import {
   getAttackTargets,
   getOwnedContinents,
   getReinforcementBreakdown,
+  CAPITAL_BONUS,
 } from '../game/engine';
 import type { GameState, MapDefinition, Player } from '../game/types';
 import { renderBoardSvg } from './board';
@@ -86,6 +87,7 @@ function renderIncome(breakdown: ReturnType<typeof getReinforcementBreakdown>): 
     <div class="income-line">
       <span>Base +${breakdown.base}</span>
       ${bonusChips}
+      ${breakdown.capitals > 0 ? `<span class="bonus-chip" style="--chip-color:var(--gold)">★ Capitals +${breakdown.capitals * CAPITAL_BONUS}</span>` : ''}
       ${breakdown.capped ? `<span class="capped-chip">Capped at ${breakdown.total}</span>` : ''}
     </div>
   `;
@@ -379,13 +381,17 @@ export function renderGameView(state: GameState, map: MapDefinition, ui: UiState
     )
     .join('');
 
+  const capitalLegend = map.territories.some((territory) => territory.capital)
+    ? `<span class="legend-chip">★ Capital <b>+${CAPITAL_BONUS}</b></span>`
+    : '';
+
   return `
     <div class="game-shell">
       ${renderTopbar(state, map)}
       <main class="game-main">
         <section class="board-wrap">
           <div class="board-canvas">${renderBoardSvg(state, map, ui)}</div>
-          <div class="map-legend">${continentLegend}</div>
+          <div class="map-legend">${continentLegend}${capitalLegend}</div>
         </section>
         <aside class="sidebar">
           ${renderPhasePanel(state, map, ui)}

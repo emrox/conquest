@@ -1,6 +1,6 @@
-import { getAttackTargets, getFreeMoveTargets } from '../game/engine';
+import { CAPITAL_BONUS, getAttackTargets, getFreeMoveTargets } from '../game/engine';
 import { getPolygons } from '../game/maps';
-import type { GameState, MapDefinition } from '../game/types';
+import type { Climate, GameState, MapDefinition } from '../game/types';
 import type { UiState } from './types';
 import { escapeHtml } from './dom';
 
@@ -23,10 +23,24 @@ function wrapLabel(name: string): string[] {
   return lines;
 }
 
+/** Small ground symbols per climate, tiled over the land. */
+const TERRAIN: Record<Climate, string> = {
+  temperate: '',
+  ice: 'M5,3v6M2.4,4.5l5.2,3M7.6,4.5l-5.2,3M18,14v6M15.4,15.5l5.2,3M20.6,15.5l-5.2,3',
+  desert: 'M1,7q3,-4 6,0t6,0M13,18q3,-4 6,0t6,0',
+  jungle: 'M5,9v-3M2,6q3,-6 6,0zM18,20v-3M15,17q3,-6 6,0z',
+};
+
+function renderTerrain(map: MapDefinition): string {
+  if (!TERRAIN[map.climate ?? 'temperate']) return '';
+  return `<use href="#land-${map.id}" class="terrain-cover" fill="url(#terrain-${map.id})" />`;
+}
+
 /** Everything below the territories: sea, grid, coastlines tinted per continent, unplayable land. */
 function renderBackdrop(map: MapDefinition): string {
   const data = getPolygons(map.id);
   const land = `land-${map.id}`;
+  const terrain = TERRAIN[map.climate ?? 'temperate'];
   const continentCoasts = map.continents
     .map((continent) => {
       const members = map.territories.filter((t) => t.continent === continent.id);
@@ -36,10 +50,11 @@ function renderBackdrop(map: MapDefinition): string {
   return `
       <defs>
         <radialGradient id="sea-${map.id}" cx="50%" cy="42%" r="75%">
-          <stop offset="0%" stop-color="#1d4a6e" />
-          <stop offset="100%" stop-color="#0b2138" />
+          <stop class="sea-center" offset="0%" />
+          <stop class="sea-rim" offset="100%" />
         </radialGradient>
         <clipPath id="frame-${map.id}"><rect width="${map.width}" height="${map.height}" rx="10" /></clipPath>
+        ${terrain ? `<pattern id="terrain-${map.id}" width="26" height="22" patternUnits="userSpaceOnUse"><path class="terrain" d="${terrain}" /></pattern>` : ''}
         <path id="${land}" d="${Object.values(data.shapes).join('')}${data.scenery}" />
       </defs>
       <rect width="${map.width}" height="${map.height}" fill="url(#sea-${map.id})" />
@@ -48,6 +63,7 @@ function renderBackdrop(map: MapDefinition): string {
       <use href="#${land}" class="shallows" stroke-width="9" />
       ${continentCoasts}
       <path class="scenery" d="${data.scenery}" />
+      <path class="peaks" d="${data.peaks ?? ''}" />
   `;
 }
 
@@ -113,7 +129,8 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
     if (ui.lastAttack?.to === territory.id) classes.push('hit-to');
 
     const ownerText = owner ? `${owner.name} — ${t.armies} ${t.armies === 1 ? 'army' : 'armies'}` : 'Unclaimed';
-    const tooltip = `${territory.name} · ${continent?.name ?? ''} · ${ownerText}`;
+    const capitalText = territory.capital ? ` · Capital (+${CAPITAL_BONUS} armies per turn)` : '';
+    const tooltip = `${territory.name} · ${continent?.name ?? ''} · ${ownerText}${capitalText}`;
     const highlighted = actionable.has(territory.id) || targets.has(territory.id) || selectedForDisplay === territory.id;
 
     (highlighted ? highlightedShapes : territoryShapes).push(`
@@ -142,7 +159,7 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
         .join('');
       return `
       <g class="territory-marker" data-action="territory" data-id="${territory.id}">
-        <text class="army-count" x="${territory.x}" y="${armyY}" style="font-size:${armies >= 100 ? 12 : 15}px">${armies}</text>
+        <text class="army-count" x="${territory.x}" y="${armyY}" style="font-size:${armies >= 100 ? 12 : 15}px">${territory.capital ? '<tspan class="capital-star">★</tspan> ' : ''}${armies}</text>
         <text class="territory-label">${nameLines}</text>
       </g>
     `;
@@ -150,12 +167,13 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
     .join('');
 
   return `
-    <svg class="board-svg" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(map.name)} campaign map">
+    <svg class="board-svg climate-${map.climate ?? 'temperate'}" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(map.name)} campaign map">
       <g clip-path="url(#frame-${map.id})">
       ${renderBackdrop(map)}
       <g class="territory-layer">${territoryShapes.join('')}</g>
       <path class="continent-border" d="${data.continentBorders}" />
       <g class="territory-layer">${highlightedShapes.join('')}</g>
+      ${renderTerrain(map)}
       <g class="lane-layer">${lanes}</g>
       <g class="labels-layer">${labels}</g>
       </g>
@@ -170,9 +188,10 @@ export function renderMapPreviewSvg(map: MapDefinition): string {
     .map((t) => `<path class="preview-shape" d="${data.shapes[t.id]}" fill="${colors.get(t.continent)}" />`)
     .join('');
   return `
-    <svg class="map-preview" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <svg class="map-preview climate-${map.climate ?? 'temperate'}" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       ${renderBackdrop(map)}
       ${shapes}
+      ${renderTerrain(map)}
       <path class="preview-lane" d="${data.seaLanes.map((lane) => lane.path).join('')}" />
     </svg>
   `;

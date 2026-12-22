@@ -1,5 +1,5 @@
 import { chooseAttack, chooseFreeMove, chooseOccupyCount, planAiPlacement } from '../game/ai';
-import { OBJECTIVE_PRESETS, PLAYER_COLORS, presetIdToObjective } from '../game/config';
+import { OBJECTIVE_PRESETS, PLACEMENT_LABELS, PLAYER_COLORS, presetIdToObjective } from '../game/config';
 import {
   attack,
   createGame,
@@ -15,7 +15,14 @@ import {
   skipFreeMove,
 } from '../game/engine';
 import { getMap, MAPS } from '../game/maps';
-import { parseRandomMapId, randomMapId, type Landform, type SeaRoutes } from '../game/maps/random';
+import {
+  parseRandomMapId,
+  randomMapId,
+  type Edges,
+  type Landform,
+  type SeaRoutes,
+  type TerritorySize,
+} from '../game/maps/random';
 import {
   clearSavedGame,
   loadGame,
@@ -24,7 +31,7 @@ import {
   saveSetup,
   type SetupConfig,
 } from '../game/persistence';
-import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, GameState, NewGameConfig, PlacementMode } from '../game/types';
+import type { AiStyle, AttackScoring, Climate, FreeMoveMode, GameOptions, GameState, NewGameConfig, PlacementMode } from '../game/types';
 import { renderMapPreviewSvg } from './board';
 import { clamp, escapeHtml } from './dom';
 import { renderGameView } from './gameView';
@@ -32,10 +39,14 @@ import { renderOverlay } from './modals';
 import {
   defaultPlayer,
   normalizeSetup,
+  RANDOM_SLIDERS,
   randomSeed,
+  randomSliderText,
   renderArenaHint,
+  renderMoreSummary,
   renderRandomSummary,
   renderSetupScreen,
+  surpriseMapId,
 } from './setupView';
 import { createUiState, type ModalKind, type UiState } from './types';
 
@@ -80,7 +91,9 @@ export class ConquestApp {
 
   private renderScreen(): void {
     if (!this.state) {
+      const moreOpen = this.screenEl.querySelector<HTMLDetailsElement>('.more-options')?.open ?? false;
       this.screenEl.innerHTML = renderSetupScreen(this.setup, this.hasSavedGame);
+      this.screenEl.querySelector<HTMLDetailsElement>('.more-options')!.open = moreOpen;
       return;
     }
     const map = getMap(this.state.mapId);
@@ -301,6 +314,12 @@ export class ConquestApp {
         this.randomField('seed').value = String(randomSeed());
         this.applyRandomMap();
         return;
+      case 'surprise-map':
+        this.setup.randomMapId = surpriseMapId();
+        this.setup.mapId = this.setup.randomMapId;
+        this.renderScreen();
+        this.root.querySelector<HTMLElement>('[data-action="surprise-map"]')?.focus();
+        return;
       case 'cycle-color': {
         const index = Number(actionEl.dataset.playerIndex);
         const player = this.setup.players[index];
@@ -464,6 +483,11 @@ export class ConquestApp {
       regions: Number(this.randomField('regions').value),
       landform: this.randomField('landform').value as Landform,
       seaRoutes: this.randomField('seaRoutes').value as SeaRoutes,
+      wasteland: Number(this.randomField('wasteland').value),
+      territorySize: this.randomField('territorySize').value as TerritorySize,
+      capitals: Number(this.randomField('capitals').value),
+      edges: this.randomField('edges').value as Edges,
+      climate: this.randomField('climate').value as Climate,
     });
     this.setup.mapId = this.setup.randomMapId;
 
@@ -472,11 +496,12 @@ export class ConquestApp {
     preview.innerHTML = renderMapPreviewSvg(map);
     this.root.querySelector('#random-map-summary')!.innerHTML = renderRandomSummary(map);
     this.root.querySelector('#arena-hint')!.innerHTML = renderArenaHint(map);
-    // Small maps limit the regions. The label shows the real number; the slider keeps the wish.
+    // Small maps limit regions and capitals. Labels show the real number; sliders keep the wish.
     const config = parseRandomMapId(this.setup.randomMapId)!;
-    this.updateSliderOutput('#random-territories-value', String(config.territories));
-    this.updateSliderOutput('#random-water-value', `${config.water}%`);
-    this.updateSliderOutput('#random-regions-value', String(config.regions));
+    this.root.querySelector('#random-more-summary')!.innerHTML = renderMoreSummary(config);
+    for (const field of RANDOM_SLIDERS) {
+      this.updateSliderOutput(`#random-${field}-value`, randomSliderText(config, field));
+    }
     for (const card of this.root.querySelectorAll('.map-card')) {
       const selected = card.contains(preview);
       card.classList.toggle('selected', selected);
@@ -538,8 +563,7 @@ export class ConquestApp {
         return;
       }
       case 'placement': {
-        const options: PlacementMode[] = ['random', 'partitioned'];
-        if (options.includes(value as PlacementMode)) {
+        if (Object.hasOwn(PLACEMENT_LABELS, value)) {
           this.setup.options.placement = value as PlacementMode;
         }
         return;

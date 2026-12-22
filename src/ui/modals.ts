@@ -1,4 +1,4 @@
-import { AI_STYLE_LABELS, ATTACK_SCORING_LABELS, objectiveLabel } from '../game/config';
+import { AI_STYLE_LABELS, ATTACK_SCORING_LABELS, objectiveLabel, PLACEMENT_LABELS } from '../game/config';
 import {
   computeReinforcements,
   countArmies,
@@ -152,7 +152,7 @@ function renderHelpModal(): string {
         <section>
           <h3>Each turn has three phases</h3>
           <ol>
-            <li><strong>Placement.</strong> You receive <code>max(2, territories ÷ 3)</code> armies plus bonuses for every region you control entirely. Click one of your territories, choose how many armies to send there, then deploy. You must deploy all reinforcements before attacking.</li>
+            <li><strong>Placement.</strong> You receive <code>max(2, territories ÷ 3)</code> armies plus bonuses for every region you control entirely and <code>+2</code> for every capital (★) you hold. Click one of your territories, choose how many armies to send there, then deploy. You must deploy all reinforcements before attacking.</li>
             <li><strong>Attack.</strong> Click one of your territories with at least 2 armies, then click a bordering enemy territory. One battle is resolved per click. If you wipe out the defending armies, you choose how many armies to move into the captured territory (at least one, and at least one must remain behind).</li>
             <li><strong>Freemove.</strong> You may move armies once between two bordering territories you own, leaving at least one army in the origin. When free moves are disabled, your turn ends after the attack phase.</li>
           </ol>
@@ -171,6 +171,8 @@ function renderHelpModal(): string {
           <h3>Options and tips</h3>
           <ul>
             <li><strong>Partitioned placement</strong> starts each commander in a clustered region instead of scattering armies randomly.</li>
+            <li><strong>Fair placement</strong> evens out income, regions within reach and capitals. Commanders who move later start with a few extra armies.</li>
+            <li><strong>Random maps</strong> can have wasteland nobody can enter, capitals worth extra armies, and sea routes that leave one side of the map and return on the other.</li>
             <li><strong>Maximum armies per territory</strong> prevents huge stacks, while <strong>maximum new armies per turn</strong> slows runaway leaders.</li>
             <li>Watch your borders. An army sitting in the interior is only useful once it gets to the front, and freemoves move armies one border at a time.</li>
             <li>An enemy commander with one territory left is one conquest away from elimination.</li>
@@ -187,7 +189,6 @@ function booleanLabel(value: string | number | null): string {
 }
 
 function renderMenuModal(state: GameState, map: MapDefinition): string {
-  const placementLabel = state.options.placement === 'partitioned' ? 'Partitioned (clustered)' : 'Random';
   const freeMoveLabel =
     state.options.freeMove === 'always'
       ? 'At end of turn'
@@ -206,7 +207,7 @@ function renderMenuModal(state: GameState, map: MapDefinition): string {
       <dl class="settings-list">
         <div><dt>Objective</dt><dd>${escapeHtml(objectiveLabel(state.options.objective))}</dd></div>
         <div><dt>Attack scoring</dt><dd>${escapeHtml(ATTACK_SCORING_LABELS[state.options.attackScoring])}</dd></div>
-        <div><dt>Placement</dt><dd>${placementLabel}</dd></div>
+        <div><dt>Placement</dt><dd>${PLACEMENT_LABELS[state.options.placement]}</dd></div>
         <div><dt>Free move</dt><dd>${freeMoveLabel}</dd></div>
         <div><dt>Max armies / territory</dt><dd>${booleanLabel(state.options.maxArmiesPerTerritory)}</dd></div>
         <div><dt>Max new armies / turn</dt><dd>${booleanLabel(state.options.maxNewArmiesPerTurn)}</dd></div>

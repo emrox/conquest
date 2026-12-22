@@ -3,6 +3,19 @@ export interface Point {
   y: number;
 }
 
+/** Everything the board draws for a map. All strings are SVG path data in its viewBox. */
+export interface PolygonData {
+  shapes: Record<string, string>;
+  seaLanes: { a: string; b: string; path: string }[];
+  continentBorders: string;
+  /** Land that belongs to no territory. */
+  scenery: string;
+  /** Mountain symbols on impassable land. */
+  peaks?: string;
+  /** Meridians and parallels. */
+  graticule: string;
+}
+
 const tenths = (value: number) => Math.round(value * 10);
 
 /**

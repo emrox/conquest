@@ -6,7 +6,10 @@ export type Phase = 'placement' | 'attack' | 'freemove' | 'gameover';
 
 export type AttackScoring = 'even' | 'weighted' | 'random' | 'dice' | 'logic';
 
-export type PlacementMode = 'random' | 'partitioned';
+export type PlacementMode = 'random' | 'partitioned' | 'fair';
+
+/** Colours only; no effect on the rules. */
+export type Climate = 'temperate' | 'ice' | 'desert' | 'jungle';
 
 export type FreeMoveMode = 'always' | 'after-conquest' | 'none';
 
@@ -62,6 +65,8 @@ export interface TerritoryDefinition {
   x: number;
   y: number;
   neighbors: string[];
+  /** Worth `CAPITAL_BONUS` extra armies per turn to its owner. */
+  capital?: boolean;
 }
 
 export interface MapDefinition {
@@ -72,6 +77,7 @@ export interface MapDefinition {
   height: number;
   continents: ContinentDefinition[];
   territories: TerritoryDefinition[];
+  climate?: Climate;
 }
 
 export interface TerritoryState {
@@ -150,6 +156,8 @@ export interface ReinforcementBreakdown {
   territoryCount: number;
   base: number;
   continents: ContinentDefinition[];
+  /** Number of capitals held. */
+  capitals: number;
   raw: number;
   capped: boolean;
   total: number;

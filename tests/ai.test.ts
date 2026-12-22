@@ -95,7 +95,7 @@ describe('AI simulation', () => {
     expect(state.winnerId).not.toBeNull();
   });
 
-  it.each(['random1-11-12-20-4-pangaea-few', 'random1-12-60-80-10-islands-few', 'random1-13-36-55-6-continents-many'])(
+  it.each(['random1-11-12-20-4-pangaea-few', 'random1-12-60-80-10-islands-few', 'random1-13-36-55-6-continents-many', 'random1-14-40-50-6-pangaea-normal-waste30-mixed-capitals8-wrap'])(
     'finishes a game on %s',
     (mapId) => {
       expect(simulate({}, 'weighted', 4, mapId).winnerId).not.toBeNull();

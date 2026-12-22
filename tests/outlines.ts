@@ -1,4 +1,4 @@
-import type { PolygonData } from '../src/game/maps/polygons';
+import type { PolygonData } from '../src/game/maps/path';
 import type { MapDefinition } from '../src/game/types';
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);

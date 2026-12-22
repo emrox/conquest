@@ -124,16 +124,28 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
 ### Random maps
 
 - A random map's id is its complete recipe (`random1-seed-territories-water-regions-
-  landform-seaRoutes`). `getMap(id)`/`getPolygons(id)` rebuild it on demand, so saves
+  landform-seaRoutes`, then only the extras in use: `-waste15-mixed-capitals4-wrap-ice`). `getMap(id)`/`getPolygons(id)` rebuild it on demand, so saves
   and rematches store nothing else. Outlines must always be read via `getPolygons`.
 - Any change to `random.ts` that alters what an existing code produces must bump
   `VERSION`; saves on old codes are then rejected instead of loading a different map.
+  A fingerprint test guards this. New settings avoid a bump by drawing no random
+  numbers and writing no suffix while they are off.
+- Wasteland is `scenery` with `peaks`: no territory, blocks sea lanes, and is only
+  placed where the land around it stays connected. `climate` changes colours only
+  (`.climate-*` in `style.css`, ground symbols in `board.ts`).
 - Generation must stay deterministic across browsers: take randomness only from the
   passed `random`, and use only `+ - * /` and `Math.sqrt` on coordinates.
 - The setup form updates in place (`applyRandomMap` in `app.ts`), because a full
-  `renderScreen` would drop the slider being dragged.
+  `renderScreen` would drop the slider being dragged. Optional extras sit in a
+  `<details>`; `renderScreen` carries its open state over.
 
 ### Rules engine behavior
+
+- Income is `max(2, territories / 3)` plus bonuses of fully owned continents plus
+  `CAPITAL_BONUS` per `capital` territory held (only random maps have capitals).
+- `placement: 'fair'` (the default) trades territories until positions are about equal, then gives
+  later seats extra armies (`LATE_START_SHARE`, tuned with AI-only simulations; re-tune
+  it when combat, income or the AI change noticeably).
 
 - `GameState` is mutated in place; UI/persistence rely on that. Clone with
   `JSON.parse(JSON.stringify(state))`/`structuredClone` if you need a copy.

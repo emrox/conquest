@@ -1,5 +1,5 @@
-import type { Landform, SeaRoutes } from './maps/random';
-import type { AiStyle, AttackScoring, GameOptions, Objective } from './types';
+import type { Edges, Landform, SeaRoutes, TerritorySize } from './maps/random';
+import type { AiStyle, AttackScoring, Climate, GameOptions, Objective, PlacementMode } from './types';
 
 export const PLAYER_COLORS = [
   '#e5484d',
@@ -26,7 +26,7 @@ export const PLAYER_NAMES = [
 export const DEFAULT_OPTIONS: GameOptions = {
   objective: { type: 'conquer-all' },
   attackScoring: 'weighted',
-  placement: 'random',
+  placement: 'fair',
   freeMove: 'always',
   maxArmiesPerTerritory: null,
   maxNewArmiesPerTurn: null,
@@ -50,6 +50,29 @@ export const SEA_ROUTE_LABELS: Record<SeaRoutes, string> = {
   few: 'Only where needed',
   normal: 'Some shortcuts',
   many: 'Many shortcuts',
+};
+
+export const TERRITORY_SIZE_LABELS: Record<TerritorySize, string> = {
+  even: 'Similar',
+  mixed: 'Mixed: huge and tiny',
+};
+
+export const EDGE_LABELS: Record<Edges, string> = {
+  closed: 'End of the world',
+  wrap: 'Wrap around',
+};
+
+export const CLIMATE_LABELS: Record<Climate, string> = {
+  temperate: 'Temperate',
+  ice: 'Ice age',
+  desert: 'Desert',
+  jungle: 'Jungle',
+};
+
+export const PLACEMENT_LABELS: Record<PlacementMode, string> = {
+  fair: 'Fair (balanced starts)',
+  random: 'Random',
+  partitioned: 'Partitioned (clustered)',
 };
 
 export const AI_STYLE_LABELS: Record<AiStyle, string> = {

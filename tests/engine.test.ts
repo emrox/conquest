@@ -56,6 +56,38 @@ describe('createGame', () => {
     expect(state.reinforcements).toBeGreaterThanOrEqual(2);
   });
 
+  it('gives fair starts: closer incomes than random, and more armies for later seats', () => {
+    const map = getMap('europe');
+    const start = (placement: 'random' | 'fair', seed: number) => {
+      const players = [0, 1, 2, 3].map((i) => ({ ...baseConfig().players[0], name: `P${i}` }));
+      const state = createGame({ ...baseConfig(), players, seed, options: { ...baseConfig().options, placement } });
+      const armies = players.map((_, id) =>
+        Object.values(state.territories).reduce((sum, t) => sum + (t.owner === id ? t.armies : 0), 0),
+      );
+      const incomes = players.map((_, id) => getReinforcementBreakdown(state, map, id).raw);
+      return { armies, gap: Math.max(...incomes) - Math.min(...incomes) };
+    };
+    const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
+    for (const seed of seeds) {
+      const { armies } = start('fair', seed);
+      expect(armies).toEqual([...armies].sort((a, b) => a - b));
+      expect(armies[3]).toBeGreaterThan(armies[0]);
+    }
+    const total = (placement: 'random' | 'fair') => seeds.reduce((sum, seed) => sum + start(placement, seed).gap, 0);
+    expect(total('fair')).toBeLessThanOrEqual(total('random'));
+  });
+
+  it('pays two extra armies for each capital held', () => {
+    const map = getMap('random1-7-24-50-4-continents-normal-capitals3');
+    const state = createGame({ ...baseConfig(), mapId: map.id });
+    const capitals = map.territories.filter((t) => t.capital);
+    expect(capitals).toHaveLength(3);
+    for (const t of map.territories) state.territories[t.id].owner = 1;
+    state.territories[capitals[0].id].owner = 0;
+    state.territories[capitals[1].id].owner = 0;
+    expect(getReinforcementBreakdown(state, map, 0)).toMatchObject({ base: 2, capitals: 2, total: 6 });
+  });
+
   it('supports partitioned starts with balanced counts', () => {
     const map = getMap('europe');
     const state = createGame(

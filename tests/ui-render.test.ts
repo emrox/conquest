@@ -38,6 +38,21 @@ describe('UI rendering', () => {
     expect(html).toContain('Resume Saved Campaign');
   });
 
+  it('starts fair by default and counts the random map extras in use', () => {
+    const setup = defaultSetup();
+    const plain = renderSetupScreen(setup, false);
+    expect(plain).toContain('<option value="fair" selected>');
+    expect(plain).toContain('More options</summary>');
+    setup.randomMapId = 'random1-5-36-55-6-continents-normal-waste10-wrap-ice';
+    expect(renderSetupScreen(setup, false)).toContain('3 active');
+  });
+
+  it('keeps a stored placement choice', () => {
+    const setup = defaultSetup();
+    setup.options.placement = 'random';
+    expect(normalizeSetup(setup).options.placement).toBe('random');
+  });
+
   it('normalizes malformed stored setup data', () => {
     const normalized = normalizeSetup({
       mapId: 'missing',

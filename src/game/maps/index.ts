@@ -1,6 +1,7 @@
 import type { MapDefinition } from '../types';
 import { europeMap } from './europe';
-import { MAP_POLYGONS, type PolygonData } from './polygons';
+import type { PolygonData } from './path';
+import { MAP_POLYGONS } from './polygons';
 import { generateRandomMap, parseRandomMapId, type RandomMap } from './random';
 import { worldMap } from './world';
 

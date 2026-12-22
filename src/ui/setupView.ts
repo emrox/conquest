@@ -1,17 +1,21 @@
 import {
   AI_STYLE_LABELS,
   ATTACK_SCORING_LABELS,
+  CLIMATE_LABELS,
   DEFAULT_OPTIONS,
+  EDGE_LABELS,
   LANDFORM_LABELS,
   OBJECTIVE_PRESETS,
+  PLACEMENT_LABELS,
   PLAYER_COLORS,
   PLAYER_NAMES,
   SEA_ROUTE_LABELS,
+  TERRITORY_SIZE_LABELS,
   objectiveToPresetId,
   presetIdToObjective,
 } from '../game/config';
 import { getMap, MAPS } from '../game/maps';
-import { parseRandomMapId, RANDOM_MAP_LIMITS, randomMapId } from '../game/maps/random';
+import { parseRandomMapId, RANDOM_MAP_LIMITS, randomMapId, type RandomMapConfig } from '../game/maps/random';
 import type { SetupConfig } from '../game/persistence';
 import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, MapDefinition, PlacementMode, PlayerConfig } from '../game/types';
 import { renderMapPreviewSvg } from './board';
@@ -38,6 +42,35 @@ function defaultRandomMapId(): string {
     regions: 6,
     landform: 'continents',
     seaRoutes: 'normal',
+    wasteland: 0,
+    territorySize: 'even',
+    capitals: 0,
+    edges: 'closed',
+    climate: 'temperate',
+  });
+}
+
+/** Every setting drawn at random. The optional extras are switched off half of the time. */
+export function surpriseMapId(): string {
+  const between = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
+  const oneOf = <T extends string>(labels: Record<T, string>): T => {
+    const keys = Object.keys(labels) as T[];
+    return keys[between(0, keys.length - 1)];
+  };
+  const maybe = (value: number) => (Math.random() < 0.5 ? 0 : value);
+  const { territories, water, regions, capitals } = RANDOM_MAP_LIMITS;
+  return randomMapId({
+    seed: randomSeed(),
+    territories: between(territories.min, territories.max),
+    water: between(water.min, water.max),
+    regions: between(regions.min, regions.max),
+    landform: oneOf(LANDFORM_LABELS),
+    seaRoutes: oneOf(SEA_ROUTE_LABELS),
+    wasteland: maybe(between(5, 25)),
+    territorySize: oneOf(TERRITORY_SIZE_LABELS),
+    capitals: maybe(between(2, capitals.max)),
+    edges: oneOf(EDGE_LABELS),
+    climate: oneOf(CLIMATE_LABELS),
   });
 }
 
@@ -60,7 +93,9 @@ function validScoring(value: unknown): AttackScoring {
 }
 
 function validPlacement(value: unknown): PlacementMode {
-  return value === 'random' || value === 'partitioned' ? value : DEFAULT_OPTIONS.placement;
+  return typeof value === 'string' && Object.hasOwn(PLACEMENT_LABELS, value)
+    ? (value as PlacementMode)
+    : DEFAULT_OPTIONS.placement;
 }
 
 function validFreeMove(value: unknown): FreeMoveMode {
@@ -128,12 +163,21 @@ function renderContinentChips(map: MapDefinition): string {
     .join('');
 }
 
+export const RANDOM_SLIDERS = ['territories', 'water', 'regions', 'wasteland', 'capitals'] as const;
+
+export function randomSliderText(config: RandomMapConfig, field: (typeof RANDOM_SLIDERS)[number]): string {
+  if (config[field] === 0) return 'Off';
+  return field === 'water' || field === 'wasteland' ? `${config[field]}%` : String(config[field]);
+}
+
 export function renderRandomSummary(map: MapDefinition): string {
+  const capitals = map.territories.filter((territory) => territory.capital).length;
   return `
     <div class="map-card-head">
       <span class="map-card-title">${escapeHtml(map.name)}</span>
       <span class="map-chip">Random map</span>
       <span class="map-chip">${map.territories.length} territories</span>
+      ${capitals > 0 ? `<span class="map-chip">★ ${capitals} ${capitals === 1 ? 'capital' : 'capitals'}</span>` : ''}
     </div>
     <div class="continent-chips">${renderContinentChips(map)}</div>
   `;
@@ -143,19 +187,31 @@ export function renderArenaHint(map: MapDefinition): string {
   return `The selected arena has <strong>${map.territories.length}</strong> territories grouped into <strong>${map.continents.length}</strong> regions.`;
 }
 
+/** Says how many extras are in use, so they are noticed while the section is closed. */
+export function renderMoreSummary(config: RandomMapConfig): string {
+  const active = [
+    config.wasteland > 0,
+    config.capitals > 0,
+    config.edges === 'wrap',
+    config.territorySize === 'mixed',
+    config.climate !== 'temperate',
+  ].filter(Boolean).length;
+  return `More options${active > 0 ? ` <span class="map-chip">${active} active</span>` : ''}`;
+}
+
 function renderRandomCard(setup: SetupConfig): string {
   const config = parseRandomMapId(setup.randomMapId)!;
   const map = getMap(setup.randomMapId);
   const selected = setup.mapId === setup.randomMapId;
-  const slider = (field: 'territories' | 'water' | 'regions', label: string, unit = '') => `
+  const slider = (field: (typeof RANDOM_SLIDERS)[number], label: string) => `
     <label class="field">
       <span>${label}</span>
       <span class="slider-row">
         <input type="range" min="${RANDOM_MAP_LIMITS[field].min}" max="${RANDOM_MAP_LIMITS[field].max}" value="${config[field]}" data-field="random-${field}" />
-        <output class="slider-value" id="random-${field}-value">${config[field]}${unit}</output>
+        <output class="slider-value" id="random-${field}-value">${randomSliderText(config, field)}</output>
       </span>
     </label>`;
-  const select = (field: 'landform' | 'seaRoutes', label: string, labels: Record<string, string>) => `
+  const select = (field: 'landform' | 'seaRoutes' | 'territorySize' | 'edges' | 'climate', label: string, labels: Record<string, string>) => `
     <label class="field">
       <span>${label}</span>
       <select data-field="random-${field}">
@@ -168,10 +224,13 @@ function renderRandomCard(setup: SetupConfig): string {
     <div class="map-card random-card${selected ? ' selected' : ''}">
       <button type="button" class="map-preview-wrap" id="random-map-preview" data-action="select-random-map" aria-pressed="${selected}" aria-label="Play on the random map">${renderMapPreviewSvg(map)}</button>
       <div class="map-card-body">
-        <div id="random-map-summary">${renderRandomSummary(map)}</div>
+        <div class="random-head">
+          <div id="random-map-summary">${renderRandomSummary(map)}</div>
+          <button type="button" class="btn secondary" data-action="surprise-map">Surprise me</button>
+        </div>
         <div class="random-controls">
           ${slider('territories', 'Territories')}
-          ${slider('water', 'Water', '%')}
+          ${slider('water', 'Water')}
           ${slider('regions', 'Regions')}
           ${select('landform', 'Land', LANDFORM_LABELS)}
           ${select('seaRoutes', 'Sea routes', SEA_ROUTE_LABELS)}
@@ -183,6 +242,16 @@ function renderRandomCard(setup: SetupConfig): string {
             </span>
           </div>
         </div>
+        <details class="more-options">
+          <summary id="random-more-summary">${renderMoreSummary(config)}</summary>
+          <div class="random-controls">
+            ${select('edges', 'Map edges', EDGE_LABELS)}
+            ${select('territorySize', 'Territory size', TERRITORY_SIZE_LABELS)}
+            ${select('climate', 'Climate', CLIMATE_LABELS)}
+            ${slider('wasteland', 'Wasteland')}
+            ${slider('capitals', 'Capitals')}
+          </div>
+        </details>
       </div>
     </div>
   `;
@@ -238,6 +307,13 @@ export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): st
     .map(
       (scoring) =>
         `<option value="${scoring}"${setup.options.attackScoring === scoring ? ' selected' : ''}>${ATTACK_SCORING_LABELS[scoring]}</option>`,
+    )
+    .join('');
+
+  const placementOptions = Object.entries(PLACEMENT_LABELS)
+    .map(
+      ([value, label]) =>
+        `<option value="${value}"${setup.options.placement === value ? ' selected' : ''}>${label}</option>`,
     )
     .join('');
 
@@ -316,8 +392,7 @@ export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): st
             <label class="field">
               <span>Territory placement</span>
               <select data-field="placement">
-                <option value="random"${setup.options.placement === 'random' ? ' selected' : ''}>Random</option>
-                <option value="partitioned"${setup.options.placement === 'partitioned' ? ' selected' : ''}>Partitioned (clustered)</option>
+                ${placementOptions}
               </select>
             </label>
             <label class="field">

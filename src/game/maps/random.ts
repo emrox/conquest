@@ -1,10 +1,11 @@
 import { nextRandom } from '../rng';
-import type { ContinentDefinition, MapDefinition, TerritoryDefinition } from '../types';
-import { line, type Point } from './path';
-import type { PolygonData } from './polygons';
+import type { Climate, ContinentDefinition, MapDefinition, TerritoryDefinition } from '../types';
+import { line, type Point, type PolygonData } from './path';
 
 export type Landform = 'pangaea' | 'continents' | 'islands';
 export type SeaRoutes = 'few' | 'normal' | 'many';
+export type TerritorySize = 'even' | 'mixed';
+export type Edges = 'closed' | 'wrap';
 
 export interface RandomMapConfig {
   seed: number;
@@ -14,6 +15,12 @@ export interface RandomMapConfig {
   regions: number;
   landform: Landform;
   seaRoutes: SeaRoutes;
+  /** Share of the land nobody can enter, in percent. */
+  wasteland: number;
+  territorySize: TerritorySize;
+  capitals: number;
+  edges: Edges;
+  climate: Climate;
 }
 
 export const RANDOM_MAP_LIMITS = {
@@ -21,6 +28,8 @@ export const RANDOM_MAP_LIMITS = {
   territories: { min: 12, max: 60 },
   water: { min: 20, max: 80 },
   regions: { min: 2, max: 10 },
+  wasteland: { min: 0, max: 30 },
+  capitals: { min: 0, max: 8 },
 } as const;
 
 /**
@@ -28,23 +37,39 @@ export const RANDOM_MAP_LIMITS = {
  * hold only the code, so an old one is then rejected instead of silently redrawn.
  */
 const VERSION = 'random1';
-const CODE = new RegExp(`^${VERSION}-(\\d+)-(\\d+)-(\\d+)-(\\d+)-(pangaea|continents|islands)-(few|normal|many)$`);
+const CODE = new RegExp(
+  `^${VERSION}-(\\d+)-(\\d+)-(\\d+)-(\\d+)-(pangaea|continents|islands)-(few|normal|many)` +
+    '(?:-waste(\\d+))?(-mixed)?(?:-capitals(\\d+))?(-wrap)?(?:-(ice|desert|jungle))?$',
+);
 
 function clampTo(value: number, { min, max }: { min: number; max: number }): number {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : min;
 }
 
-export function maxRegions(territories: number): number {
-  return Math.min(RANDOM_MAP_LIMITS.regions.max, Math.floor(territories / 3));
+/** Small maps have room for fewer regions and capitals. */
+function clampToSize(value: number, limits: { min: number; max: number }, territories: number): number {
+  return Math.min(clampTo(value, limits), Math.floor(territories / 3));
 }
 
-/** The map id doubles as the full recipe: the same code always gives the same map. */
+/**
+ * The map id doubles as the full recipe: the same code always gives the same map.
+ * Extras are only written when used, so codes from before they existed stay valid.
+ */
 export function randomMapId(config: RandomMapConfig): string {
   const territories = clampTo(config.territories, RANDOM_MAP_LIMITS.territories);
-  const regions = Math.min(clampTo(config.regions, RANDOM_MAP_LIMITS.regions), maxRegions(territories));
+  const regions = clampToSize(config.regions, RANDOM_MAP_LIMITS.regions, territories);
+  const capitals = clampToSize(config.capitals, RANDOM_MAP_LIMITS.capitals, territories);
+  const wasteland = clampTo(config.wasteland, RANDOM_MAP_LIMITS.wasteland);
   const seed = clampTo(config.seed, RANDOM_MAP_LIMITS.seed);
   const water = clampTo(config.water, RANDOM_MAP_LIMITS.water);
-  return [VERSION, seed, territories, water, regions, config.landform, config.seaRoutes].join('-');
+  const extras = [
+    wasteland > 0 && `waste${wasteland}`,
+    config.territorySize === 'mixed' && 'mixed',
+    capitals > 0 && `capitals${capitals}`,
+    config.edges === 'wrap' && 'wrap',
+    config.climate !== 'temperate' && config.climate,
+  ].filter(Boolean);
+  return [VERSION, seed, territories, water, regions, config.landform, config.seaRoutes, ...extras].join('-');
 }
 
 export function parseRandomMapId(id: string): RandomMapConfig | null {
@@ -58,6 +83,11 @@ export function parseRandomMapId(id: string): RandomMapConfig | null {
     regions,
     landform: match[5] as Landform,
     seaRoutes: match[6] as SeaRoutes,
+    wasteland: Number(match[7] ?? 0),
+    territorySize: match[8] ? 'mixed' : 'even',
+    capitals: Number(match[9] ?? 0),
+    edges: match[10] ? 'wrap' : 'closed',
+    climate: (match[11] as Climate | undefined) ?? 'temperate',
   };
   return randomMapId(config) === id ? config : null;
 }
@@ -74,6 +104,7 @@ const HALF_WIDTH = (HEX * Math.sqrt(3)) / 2;
 /** Corner offsets in units of (HALF_WIDTH, HEX / 2), clockwise from the top. */
 const CORNERS = [[0, -2], [1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1]] as const;
 const WATER = -1;
+const WASTE = -2;
 
 type Random = () => number;
 type Noise = (x: number, y: number) => number;
@@ -243,6 +274,69 @@ function raiseLand(grid: HexGrid, config: RandomMapConfig, random: Random): numb
   return connectedGroups(grid, land).filter((group) => group.length >= 5).flat();
 }
 
+/**
+ * Mountain ridges nobody can enter. A ridge is only kept if its land mass stays in
+ * one piece with access to the sea, so it makes passes but never cuts anyone off.
+ */
+function raiseWasteland(grid: HexGrid, land: number[], percent: number, random: Random): Set<number> {
+  const waste = new Set<number>();
+  const goal = Math.round((land.length * percent) / 100);
+  const isLand = new Set(land);
+  const masses = connectedGroups(grid, land);
+
+  const ridgeFrom = (start: number): Set<number> => {
+    const ridge = new Set<number>();
+    let at = grid.centers[start];
+    let heading = { x: random() - 0.5, y: random() - 0.5 };
+    for (let steps = 6 + Math.floor(random() * 14); steps > 0; steps -= 1) {
+      const middle = grid.cellAt(at);
+      if (!isLand.has(middle)) break;
+      ridge.add(middle);
+      for (const cell of grid.neighbors(middle)) {
+        if (!isLand.has(cell)) continue;
+        ridge.add(cell);
+        if (random() < 0.45) for (const outer of grid.neighbors(cell)) if (isLand.has(outer)) ridge.add(outer);
+      }
+      const bend = (random() - 0.5) * 1.1;
+      const turned = { x: heading.x - heading.y * bend, y: heading.y + heading.x * bend };
+      const length = distance(turned, { x: 0, y: 0 }) || 1;
+      heading = { x: turned.x / length, y: turned.y / length };
+      at = { x: at.x + heading.x * HEX * 1.7, y: at.y + heading.y * HEX * 1.7 };
+    }
+    return ridge;
+  };
+
+  for (let attempt = 0; attempt < 90 && waste.size < goal; attempt += 1) {
+    const start = land[Math.floor(random() * land.length)];
+    const mass = masses.find((cells) => cells.includes(start))!;
+    const ridge = ridgeFrom(start);
+    const open = mass.filter((cell) => !waste.has(cell) && !ridge.has(cell));
+    const [main = [], ...pockets] = connectedGroups(grid, open);
+    const lost = pockets.flat();
+    const reachesSea = main.some((cell) => grid.neighbors(cell).some((next) => !isLand.has(next)));
+    if (lost.length > 30 || main.length < mass.length * 0.55 || !reachesSea) continue;
+    for (const cell of [...ridge, ...lost]) waste.add(cell);
+  }
+  // Specks of rock would read as drawing errors, so they turn back into normal land.
+  return new Set(connectedGroups(grid, waste).filter((group) => group.length >= 10).flat());
+}
+
+/** Mountain symbols, spread over the inside of the wasteland. */
+function drawPeaks(grid: HexGrid, waste: Set<number>, random: Random): string {
+  const peaks: Point[] = [];
+  for (const cell of waste) {
+    const at = grid.centers[cell];
+    const inside = grid.neighbors(cell).every((next) => waste.has(next));
+    if (inside && peaks.every((peak) => distance(peak, at) > 17)) peaks.push(at);
+  }
+  return peaks
+    .map(({ x, y }) => {
+      const size = 5 + random() * 3;
+      return `${line([{ x: x - size, y: y + size * 0.6 }, { x, y: y - size * 0.8 }, { x: x + size, y: y + size * 0.6 }])}Z`;
+    })
+    .join('');
+}
+
 /** How many territories each land mass gets, by size; 0 means it joins a territory elsewhere. */
 function shareOut(sizes: number[], territories: number): number[] {
   const average = sizes.reduce((sum, size) => sum + size, 0) / territories;
@@ -262,8 +356,19 @@ function shareOut(sizes: number[], territories: number): number[] {
   return shares;
 }
 
-/** Splits one land mass into `count` connected territories of similar size with ragged borders. */
-function splitMass(grid: HexGrid, mass: number[], count: number, random: Random, noise: Noise): number[][] {
+/**
+ * Splits one land mass into `count` connected territories with ragged borders. They
+ * come out similar in size, or very different when some spread faster than others.
+ */
+function splitMass(
+  grid: HexGrid,
+  mass: number[],
+  count: number,
+  size: TerritorySize,
+  protectSmall: boolean,
+  random: Random,
+  noise: Noise,
+): number[][] {
   const at = (cell: number) => grid.centers[cell];
   // Expensive cells act like hills: borders tend to settle on them instead of running straight.
   const hills = (cell: number) => noise(at(cell).x, at(cell).y);
@@ -277,6 +382,8 @@ function splitMass(grid: HexGrid, mass: number[], count: number, random: Random,
     next = minBy(mass, (cell) => -gap.get(cell)!);
   }
 
+  const slowness = seeds.map(() => (size === 'mixed' ? 0.4 + random() * random() * 3 : 1));
+
   const grow = (): number[][] => {
     const parts: number[][] = seeds.map(() => []);
     const taken = new Set<number>();
@@ -288,7 +395,7 @@ function splitMass(grid: HexGrid, mass: number[], count: number, random: Random,
         parts[part].push(cell);
         for (const next of grid.neighbors(cell)) {
           const step = cost.get(next);
-          if (step !== undefined && !taken.has(next)) (queue[spent + step] ??= []).push([next, part]);
+          if (step !== undefined && !taken.has(next)) (queue[spent + Math.max(1, Math.round(step * slowness[part]))] ??= []).push([next, part]);
         }
       }
     }
@@ -306,6 +413,14 @@ function splitMass(grid: HexGrid, mass: number[], count: number, random: Random,
     });
     parts = grow();
   }
+  // Every territory has to stay visible and clickable, so squeezed ones get to spread faster.
+  const smallest = (mass.length / count) * 0.25;
+  for (let retry = 0; protectSmall && retry < 25 && parts.some((part) => part.length < smallest); retry += 1) {
+    parts.forEach((part, i) => {
+      if (part.length < smallest) slowness[i] *= 0.6;
+    });
+    parts = grow();
+  }
   return parts;
 }
 
@@ -313,8 +428,10 @@ function settle(grid: HexGrid, land: number[], config: RandomMapConfig, random: 
   const masses = connectedGroups(grid, land);
   const shares = shareOut(masses.map((mass) => mass.length), config.territories);
   const noise = createNoise(random, 45);
+  // Plain maps go without, because codes published before this existed must not change.
+  const protectSmall = config.territorySize === 'mixed' || config.wasteland > 0;
   const territories = masses.flatMap((mass, i) =>
-    shares[i] > 0 ? splitMass(grid, mass, shares[i], random, noise) : [],
+    shares[i] > 0 ? splitMass(grid, mass, shares[i], config.territorySize, protectSmall, random, noise) : [],
   );
   const mainland = territories.map((cells) => [...cells]);
   masses.forEach((islet, i) => {
@@ -329,8 +446,24 @@ function settle(grid: HexGrid, land: number[], config: RandomMapConfig, random: 
 interface Lane {
   a: number;
   b: number;
-  ends: [Point, Point];
+  /** One line, or two for a lane that leaves the map and comes back on the other side. */
+  parts: [Point, Point][];
   length: number;
+}
+
+/** Whether a line stays on water, apart from the shores of the two territories it joins. */
+function isOpenWater(grid: HexGrid, owner: Int16Array, { a, b, parts }: Lane): boolean {
+  return parts.every(([from, to]) => {
+    const steps = Math.ceil(distance(from, to) / HEX);
+    return Array.from({ length: steps }, (_, i) => i / steps).every((t) => {
+      const at = owner[grid.cellAt({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })];
+      return at === WATER || at === a || at === b;
+    });
+  });
+}
+
+function coastCells(grid: HexGrid, territories: number[][], owner: Int16Array): number[] {
+  return territories.flat().filter((cell) => grid.neighbors(cell).some((next) => owner[next] === WATER));
 }
 
 /** Sea lanes that make every territory reachable, plus shortcuts across open water. */
@@ -341,7 +474,7 @@ function chartLanes(
   borders: Map<string, number>,
   seaRoutes: SeaRoutes,
 ): Lane[] {
-  const coast = territories.flat().filter((cell) => grid.neighbors(cell).some((n) => owner[n] === WATER));
+  const coast = coastCells(grid, territories, owner);
   const crossings = new Map<number, Lane>();
   coast.forEach((from, i) => {
     for (let j = i + 1; j < coast.length; j += 1) {
@@ -349,11 +482,11 @@ function chartLanes(
       if (a === b) continue;
       // Coast cells are grouped by territory, so a < b always holds here.
       const key = a * territories.length + b;
-      const ends: [Point, Point] = [grid.centers[from], grid.centers[coast[j]]];
-      const length = distance(...ends);
+      const [start, end] = [grid.centers[from], grid.centers[coast[j]]];
+      const length = distance(start, end);
       const known = crossings.get(key);
-      if (!known) crossings.set(key, { a, b, ends, length });
-      else if (length < known.length) [known.ends, known.length] = [ends, length];
+      if (!known) crossings.set(key, { a, b, parts: [[start, end]], length });
+      else if (length < known.length) [known.parts, known.length] = [[[start, end]], length];
     }
   });
   const candidates = [...crossings.values()]
@@ -383,22 +516,45 @@ function chartLanes(
     laneCount[lane.a] += 1;
     laneCount[lane.b] += 1;
   };
-  for (const lane of candidates) if (group[lane.a] !== group[lane.b]) open(lane);
+  // Lanes behind a mountain range are only used when nothing else connects two shores.
+  const clear = candidates.filter((lane) => isOpenWater(grid, owner, lane));
+  for (const lane of [...clear, ...candidates]) if (group[lane.a] !== group[lane.b]) open(lane);
 
-  const overOpenWater = ({ a, b, ends: [from, to], length }: Lane) => {
-    const steps = Math.ceil(length / HEX);
-    return Array.from({ length: steps }, (_, i) => i / steps).every((t) => {
-      const at = owner[grid.cellAt({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })];
-      return at === WATER || at === a || at === b;
-    });
-  };
   let extra = Math.ceil(territories.length * { few: 0, normal: 0.12, many: 0.3 }[seaRoutes]);
-  for (const lane of candidates) {
+  for (const lane of clear) {
     if (extra === 0 || lane.length > grid.width * 0.25) break;
     const alreadyClose = links[lane.a].has(lane.b) || [...links[lane.a]].some((n) => links[lane.b].has(n));
-    if (alreadyClose || laneCount[lane.a] > 2 || laneCount[lane.b] > 2 || !overOpenWater(lane)) continue;
+    if (alreadyClose || laneCount[lane.a] > 2 || laneCount[lane.b] > 2) continue;
     open(lane);
     extra -= 1;
+  }
+  return lanes;
+}
+
+/** Lanes that leave the map on one side and come back on the other. */
+function chartWrapLanes(grid: HexGrid, territories: number[][], owner: Int16Array, linked: Set<string>): Lane[] {
+  const coast = coastCells(grid, territories, owner);
+  const west = coast.filter((cell) => grid.centers[cell].x < grid.width * 0.35);
+  const east = coast.filter((cell) => grid.centers[cell].x > grid.width * 0.65);
+  const crossings = new Map<string, Lane>();
+  for (const from of west) {
+    for (const to of east) {
+      const [a, b] = [owner[from], owner[to]];
+      const [start, end] = [grid.centers[from], grid.centers[to]];
+      const across = start.x + grid.width - end.x;
+      const length = Math.sqrt(across * across + (end.y - start.y) * (end.y - start.y));
+      const known = crossings.get(pairKey(a, b));
+      if (a === b || linked.has(pairKey(a, b)) || (known && known.length <= length)) continue;
+      const y = start.y + ((end.y - start.y) * start.x) / across;
+      crossings.set(pairKey(a, b), { a, b, length, parts: [[start, { x: 0, y }], [end, { x: grid.width, y }]] });
+    }
+  }
+  const lanes: Lane[] = [];
+  const wanted = 1 + Math.floor(territories.length / 20);
+  for (const lane of [...crossings.values()].sort((p, q) => p.length - q.length)) {
+    if (lanes.length === wanted) break;
+    const busy = lanes.some(({ a, b }) => [a, b].includes(lane.a) || [a, b].includes(lane.b));
+    if (!busy && isOpenWater(grid, owner, lane)) lanes.push(lane);
   }
   return lanes;
 }
@@ -511,6 +667,18 @@ function labelSpot(grid: HexGrid, cells: number[], outline: Point[], name: strin
   return { x: Math.round(grid.centers[best].x), y: Math.round(grid.centers[best].y) };
 }
 
+/** Spreads the capitals out: each new one is the territory furthest from all others. */
+function pickCapitals(spots: Point[], count: number, random: Random): Set<number> {
+  const capitals = new Set<number>();
+  if (count > 0) capitals.add(Math.floor(random() * spots.length));
+  while (capitals.size < count) {
+    capitals.add(
+      minBy(spots.keys(), (t) => -Math.min(...[...capitals].map((c) => distance(spots[c], spots[t])))),
+    );
+  }
+  return capitals;
+}
+
 export interface RandomMap {
   map: MapDefinition;
   polygons: PolygonData;
@@ -522,26 +690,34 @@ export function generateRandomMap(config: RandomMapConfig): RandomMap {
 
   // Many territories on little land would be too small to label, so the map grows instead.
   const landArea = (1080 * 700 * (100 - config.water)) / 100;
-  const scale = Math.max(1, Math.sqrt((config.territories * 4200) / landArea));
+  const scale = Math.max(1, Math.sqrt((config.territories * 4200 * 100) / (100 - config.wasteland) / landArea));
   const grid = new HexGrid(Math.round(1080 * scale), Math.round(700 * scale));
 
-  const territories = settle(grid, raiseLand(grid, config, random), config, random);
+  const land = raiseLand(grid, config, random);
+  const waste = config.wasteland > 0 ? raiseWasteland(grid, land, config.wasteland, random) : new Set<number>();
+  const territories = settle(grid, land.filter((cell) => !waste.has(cell)), config, random);
   const owner = new Int16Array(grid.cells.length).fill(WATER);
   territories.forEach((cells, t) => cells.forEach((cell) => (owner[cell] = t)));
+  for (const cell of waste) owner[cell] = WASTE;
 
   const borders = new Map<string, number>();
   const borderEdges = new Map<string, [number, number][]>();
   for (const cell of territories.flat()) {
     grid.neighbors(cell).forEach((neighbor, i) => {
       const [a, b] = [owner[cell], owner[neighbor]];
-      if (b === WATER || a >= b) return;
+      if (b < 0 || a >= b) return;
       const key = pairKey(a, b);
       borders.set(key, (borders.get(key) ?? 0) + 1);
       borderEdges.set(key, [...(borderEdges.get(key) ?? []), [grid.corner(cell, i), grid.corner(cell, i + 1)]]);
     });
   }
   const lanes = chartLanes(grid, territories, owner, borders, config.seaRoutes);
+  // Regions form before wrap lanes exist, so none is torn between both sides of the map.
   const regions = formRegions(territories.length, config.regions, borders, lanes);
+  if (config.edges === 'wrap') {
+    const linked = new Set([...borders.keys(), ...lanes.map(({ a, b }) => pairKey(a, b))]);
+    lanes.push(...chartWrapLanes(grid, territories, owner, linked));
+  }
 
   const pairs = [...[...borders.keys()].map((key) => key.split('|').map(Number)), ...lanes.map(({ a, b }) => [a, b])];
   const neighbors = territories.map((_, t) => pairs.filter((p) => p.includes(t)).map(([a, b]) => (a === t ? b : a)));
@@ -561,7 +737,8 @@ export function generateRandomMap(config: RandomMapConfig): RandomMap {
   });
 
   const rings = territories.map((cells) => traceRings(grid, cells));
-  const corners = drawCorners(grid, rings.flat(), random);
+  const wasteRings = traceRings(grid, [...waste]);
+  const corners = drawCorners(grid, [...rings.flat(), ...wasteRings], random);
   const outline = (ring: number[]) => ring.map((corner) => corners.get(corner)!);
   const id = (t: number) => `territory-${t + 1}`;
 
@@ -576,6 +753,9 @@ export function generateRandomMap(config: RandomMapConfig): RandomMap {
     };
   });
 
+  const capitals = pickCapitals(definitions, config.capitals, random);
+  for (const t of capitals) definitions[t].capital = true;
+
   return {
     map: {
       id: randomMapId(config),
@@ -585,10 +765,11 @@ export function generateRandomMap(config: RandomMapConfig): RandomMap {
       height: grid.height,
       continents,
       territories: definitions,
+      climate: config.climate,
     },
     polygons: {
       shapes: Object.fromEntries(rings.map((loops, t) => [id(t), loops.map((ring) => `${line(outline(ring))}Z`).join('')])),
-      seaLanes: lanes.map(({ a, b, ends }) => ({ a: id(a), b: id(b), path: line(ends) })),
+      seaLanes: lanes.map(({ a, b, parts }) => ({ a: id(a), b: id(b), path: parts.map(line).join('') })),
       continentBorders: [...borderEdges]
         .filter(([key]) => {
           const [a, b] = key.split('|').map(Number);
@@ -596,7 +777,8 @@ export function generateRandomMap(config: RandomMapConfig): RandomMap {
         })
         .flatMap(([, edges]) => edges.map((edge) => line(outline(edge))))
         .join(''),
-      scenery: '',
+      scenery: wasteRings.map((ring) => `${line(outline(ring))}Z`).join(''),
+      peaks: waste.size > 0 ? drawPeaks(grid, waste, random) : '',
       graticule: [
         ...Array.from({ length: Math.floor(grid.width / 90) }, (_, i) => `M${(i + 1) * 90},0V${grid.height}`),
         ...Array.from({ length: Math.floor(grid.height / 90) }, (_, i) => `M0,${(i + 1) * 90}H${grid.width}`),
