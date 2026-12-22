@@ -400,11 +400,6 @@ input[type='range'] {
   display: block;
 }
 
-.preview-node {
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 1.5;
-}
-
 .map-card-body {
   min-width: 0;
   display: flex;
@@ -738,14 +733,15 @@ input[type='range'] {
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.04), 0 20px 50px rgba(0, 0, 0, 0.25);
   overflow: hidden;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: 10px;
   padding: 12px;
 }
 
 .board-canvas {
   width: 100%;
-  height: 100%;
+  flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -761,13 +757,9 @@ input[type='range'] {
 }
 
 .map-legend {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
   display: flex;
   flex-wrap: wrap;
   gap: 5px 10px;
-  max-width: calc(100% - 28px);
   padding: 7px 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -798,118 +790,141 @@ input[type='range'] {
 
 /* ---------- Board SVG ---------- */
 
-.continent-hull {
-  fill-opacity: 0.07;
-  stroke-opacity: 0.15;
-  stroke-width: 20;
-  stroke-linejoin: round;
-}
-
-.continent-hull-line {
-  fill: none;
-  stroke-width: 50;
-  stroke-linecap: round;
-  opacity: 0.09;
-}
-
-.lane {
-  stroke: rgba(148, 163, 184, 0.3);
-  stroke-width: 2.2;
-  stroke-linecap: round;
-}
-
-.sea-lane {
-  stroke: rgba(125, 211, 252, 0.38);
-  stroke-dasharray: 7 7;
-}
-
 .territory {
   cursor: pointer;
 }
 
-.territory .node-shadow {
-  fill: rgba(0, 0, 0, 0.38);
-  transform: translateY(3px);
-  pointer-events: none;
-}
-
-.territory .node-ring {
+.territory-shape {
   fill: var(--territory-color);
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 2;
+  stroke: rgba(6, 12, 22, 0.55);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
   transition: filter 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease;
 }
 
-.territory .node-gloss {
-  fill: rgba(255, 255, 255, 0.22);
+.territory:hover .territory-shape {
+  filter: brightness(1.14);
+}
+
+.territory.neutral .territory-shape {
+  fill: #475569;
+}
+
+.territory.actionable .territory-shape {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 2;
+}
+
+.territory.selected .territory-shape {
+  stroke: var(--gold);
+  stroke-width: 3;
+  animation: selectedPulse 1.8s ease-in-out infinite;
+}
+
+.territory.target .territory-shape {
+  stroke: #ff8585;
+  stroke-width: 2.6;
+  stroke-dasharray: 8 5;
+  animation: targetPulse 1s linear infinite;
+}
+
+.territory.pending-target .territory-shape {
+  stroke: var(--gold);
+  stroke-width: 2.8;
+  animation: selectedPulse 1s ease-in-out infinite;
+}
+
+.territory.hit-from .territory-shape,
+.territory.hit-to .territory-shape {
+  animation: hitFlash 0.55s ease-out;
+}
+
+.graticule {
+  fill: none;
+  stroke: rgba(186, 220, 245, 0.09);
+  stroke-width: 0.8;
+}
+
+.shallows {
+  fill: none;
+  stroke: rgba(125, 200, 240, 0.09);
+  stroke-linejoin: round;
+}
+
+.continent-coast {
+  fill: none;
+  stroke-width: 6;
+  stroke-opacity: 0.6;
+  stroke-linejoin: round;
+}
+
+.scenery {
+  fill: #2a3646;
+  stroke: rgba(6, 12, 22, 0.6);
+  stroke-width: 0.8;
+}
+
+.continent-border {
+  fill: none;
+  stroke: rgba(8, 14, 24, 0.85);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
-.territory .army-count {
+.sea-lane {
+  fill: none;
+  stroke: rgba(224, 242, 254, 0.9);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 4.5;
+  pointer-events: none;
+}
+
+.sea-lane.open {
+  stroke: #ff8585;
+  stroke-width: 3.2;
+}
+
+.territory-marker {
+  cursor: pointer;
+}
+
+.army-count {
   font-family: var(--font-ui);
   font-weight: 800;
   fill: #ffffff;
   text-anchor: middle;
   paint-order: stroke;
-  stroke: rgba(4, 8, 15, 0.65);
+  stroke: rgba(4, 8, 15, 0.7);
   stroke-width: 3px;
-  pointer-events: none;
   user-select: none;
 }
 
-.territory .territory-label {
+.territory-label {
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 650;
-  fill: #d9e5f4;
+  fill: #dce7f5;
   text-anchor: middle;
   paint-order: stroke;
-  stroke: rgba(5, 10, 18, 0.9);
+  stroke: rgba(5, 10, 18, 0.92);
   stroke-width: 3.5px;
   stroke-linejoin: round;
-  pointer-events: none;
   user-select: none;
 }
 
-.territory:hover .node-ring {
-  filter: brightness(1.15);
-  stroke: rgba(255, 255, 255, 0.9);
+.preview-shape {
+  stroke: rgba(6, 12, 22, 0.6);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
-.territory:hover .territory-label {
-  fill: #ffffff;
-}
-
-.territory.neutral .node-ring {
-  fill: #475569;
-}
-
-.territory.actionable .node-ring {
-  stroke: rgba(255, 255, 255, 0.85);
-}
-
-.territory.selected .node-ring {
-  stroke: var(--gold);
-  stroke-width: 3.6;
-  animation: selectedPulse 1.8s ease-in-out infinite;
-}
-
-.territory.target .node-ring {
-  stroke: #ff8585;
-  stroke-width: 3.2;
-  stroke-dasharray: 6 4;
-  animation: targetPulse 1s linear infinite;
-}
-
-.territory.pending-target .node-ring {
-  stroke: var(--gold);
-  stroke-width: 3.4;
-  animation: selectedPulse 1s ease-in-out infinite;
-}
-
-.territory.hit-from .node-ring,
-.territory.hit-to .node-ring {
-  animation: hitFlash 0.55s ease-out;
+.preview-lane {
+  fill: none;
+  stroke: rgba(224, 242, 254, 0.6);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
 }
 
 /* ---------- Sidebar ---------- */

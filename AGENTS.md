@@ -40,6 +40,8 @@ TypeScript is strict with `noUnusedLocals` and `noUnusedParameters` enabled.
   - `world.ts` — 42 territories / 6 continents.
   - `europe.ts` — 27 territories / 7 regions.
   - `index.ts` — `MAPS`, `getMap(id)`, and `validateMap(map)`.
+  - `polygons.ts` — generated territory outlines (see below). Do not hand-edit;
+    regenerate with `scripts/generate-map-polygons.ts`.
 - `engine.ts` — the complete rules engine. Mutates `GameState` in place and
   throws plain `Error`s with user-facing messages for rule violations.
   Key exports: `createGame`, `placeArmies`, `getAttackBlockReason`, `canAttack`,
@@ -62,11 +64,10 @@ TypeScript is strict with `noUnusedLocals` and `noUnusedParameters` enabled.
   `change` (`data-field`). Do not attach listeners to re-rendered elements.
 - `setupView.ts` — setup screen HTML, `defaultSetup()`, `normalizeSetup()`
   (defensive parsing of stored setup data).
-- `board.ts` — pure SVG string rendering for the board and setup previews:
-  continent convex-hull hulls, lanes (dashed when long/sea), territory nodes
-  with owner fill/army count/wrapped labels, and interaction state classes
+- `board.ts` — pure SVG string rendering for the board and setup previews: sea,
+  graticule, continent-tinted coastlines, territory outlines with owner fill, sea
+  lanes, army count/name labels (also click targets), and interaction state classes
   (`selected`, `actionable`, `target`, `pending-target`, `hit-from`/`hit-to`).
-  Hull/preview strings are cached per map in `WeakMap`s.
 - `gameView.ts` — game shell HTML: topbar, phase stepper, context-sensitive
   phase panel (human/AI/gameover), forces list, dispatch log.
 - `modals.ts` — overlay rendering: standings + history charts, rules, campaign
@@ -101,8 +102,20 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
   checks this, self-edges, missing neighbors, bounds, and graph connectivity.
 - Every territory must belong to a defined continent, and every continent must
   have at least 2 territories (tests enforce this).
-- Adding a map: create definition file, register in `maps/index.ts` `MAPS`, run
-  `npm test` to validate.
+- Adding a map: create definition file, register in `maps/index.ts` `MAPS`, add its
+  geography to `SOURCES` in the generator, regenerate, run `npm test` to validate.
+- Territory shapes are rendered from `maps/polygons.ts`, which
+  `scripts/generate-map-polygons.ts` builds from real provinces (Natural Earth
+  1:10m, public domain; downloaded once into `node_modules/.cache`, needs network).
+  The script's `SOURCES` table says which provinces/countries form each territory
+  and how each map is projected. The world projection deliberately magnifies Europe.
+- A territory's `x`/`y` is the centre of its army count and name label. It can be
+  tuned by hand but must lie on the territory's own land (the generator checks).
+- The drawing must match the rules: territories that touch must be neighbours, and
+  neighbours that do not touch get a dotted sea lane. The generator reports
+  mismatches and `maps.test.ts` fails on them, so after changing adjacency,
+  `width`/`height` or the province table, regenerate:
+  `npx esbuild scripts/generate-map-polygons.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/generate-map-polygons.mjs --log-level=error && node node_modules/.cache/generate-map-polygons.mjs`
 
 ### Rules engine behavior
 

@@ -15,8 +15,8 @@ export const europeMap: MapDefinition = {
   id: 'europe',
   name: 'Europe',
   description: 'A tighter 27-territory theatre built around seven contested regions.',
-  width: 920,
-  height: 570,
+  width: 900,
+  height: 690,
   continents: [
     { id: 'british-isles', name: 'British Isles', bonus: 2, color: '#60a5fa' },
     { id: 'iberia', name: 'Iberia', bonus: 2, color: '#fbbf24' },
@@ -27,19 +27,19 @@ export const europeMap: MapDefinition = {
     { id: 'eastern-europe', name: 'Eastern Europe', bonus: 6, color: '#f472b6' },
   ],
   territories: [
-    territory('ireland', 'Ireland', 'british-isles', 180, 210, ['scotland', 'england']),
-    territory('scotland', 'Scotland', 'british-isles', 238, 145, ['ireland', 'england', 'norway']),
-    territory('england', 'England', 'british-isles', 248, 248, [
+    territory('ireland', 'Ireland', 'british-isles', 158, 265, ['scotland', 'england']),
+    territory('scotland', 'Scotland', 'british-isles', 221, 219, ['ireland', 'england', 'norway']),
+    territory('england', 'England', 'british-isles', 219, 308, [
       'ireland',
       'scotland',
       'france',
       'low-countries',
     ]),
 
-    territory('portugal', 'Portugal', 'iberia', 128, 408, ['spain']),
-    territory('spain', 'Spain', 'iberia', 198, 392, ['portugal', 'france']),
+    territory('portugal', 'Portugal', 'iberia', 75, 505, ['spain']),
+    territory('spain', 'Spain', 'iberia', 129, 555, ['portugal', 'france']),
 
-    territory('france', 'France', 'western-europe', 265, 335, [
+    territory('france', 'France', 'western-europe', 245, 421, [
       'spain',
       'england',
       'low-countries',
@@ -47,12 +47,12 @@ export const europeMap: MapDefinition = {
       'switzerland',
       'italy',
     ]),
-    territory('low-countries', 'Low Countries', 'western-europe', 328, 258, [
+    territory('low-countries', 'Low Countries', 'western-europe', 290, 360, [
       'england',
       'france',
       'germany',
     ]),
-    territory('germany', 'Germany', 'western-europe', 388, 278, [
+    territory('germany', 'Germany', 'western-europe', 369, 349, [
       'low-countries',
       'france',
       'switzerland',
@@ -61,52 +61,52 @@ export const europeMap: MapDefinition = {
       'poland',
       'denmark',
     ]),
-    territory('switzerland', 'Switzerland', 'western-europe', 338, 350, [
+    territory('switzerland', 'Switzerland', 'western-europe', 325, 448, [
       'france',
       'germany',
       'austria',
       'italy',
     ]),
 
-    territory('denmark', 'Denmark', 'northern-europe', 378, 192, [
+    territory('denmark', 'Denmark', 'northern-europe', 360, 263, [
       'germany',
       'norway',
       'sweden',
     ]),
-    territory('norway', 'Norway', 'northern-europe', 418, 92, [
+    territory('norway', 'Norway', 'northern-europe', 368, 162, [
       'scotland',
       'denmark',
       'sweden',
       'finland',
     ]),
-    territory('sweden', 'Sweden', 'northern-europe', 492, 112, [
+    territory('sweden', 'Sweden', 'northern-europe', 455, 85, [
       'norway',
       'denmark',
       'finland',
       'baltic-states',
     ]),
-    territory('finland', 'Finland', 'northern-europe', 590, 102, [
+    territory('finland', 'Finland', 'northern-europe', 530, 136, [
       'norway',
       'sweden',
       'western-russia',
       'baltic-states',
     ]),
 
-    territory('poland', 'Poland', 'central-europe', 490, 248, [
+    territory('poland', 'Poland', 'central-europe', 474, 341, [
       'germany',
       'czechoslovakia',
       'baltic-states',
       'belarus',
       'ukraine',
     ]),
-    territory('czechoslovakia', 'Czechoslovakia', 'central-europe', 462, 304, [
+    territory('czechoslovakia', 'Czechoslovakia', 'central-europe', 432, 402, [
       'germany',
       'poland',
       'austria',
       'hungary',
       'ukraine',
     ]),
-    territory('austria', 'Austria', 'central-europe', 395, 372, [
+    territory('austria', 'Austria', 'central-europe', 415, 438, [
       'switzerland',
       'germany',
       'czechoslovakia',
@@ -114,28 +114,28 @@ export const europeMap: MapDefinition = {
       'yugoslavia',
       'italy',
     ]),
-    territory('hungary', 'Hungary', 'central-europe', 478, 364, [
+    territory('hungary', 'Hungary', 'central-europe', 472, 452, [
       'austria',
       'czechoslovakia',
       'ukraine',
       'romania',
       'yugoslavia',
     ]),
-    territory('romania', 'Romania', 'central-europe', 578, 332, [
+    territory('romania', 'Romania', 'central-europe', 558, 469, [
       'hungary',
       'ukraine',
       'bulgaria',
       'yugoslavia',
     ]),
 
-    territory('italy', 'Italy', 'southern-europe', 378, 458, [
+    territory('italy', 'Italy', 'southern-europe', 357, 481, [
       'france',
       'switzerland',
       'austria',
       'yugoslavia',
       'greece',
     ]),
-    territory('yugoslavia', 'Yugoslavia', 'southern-europe', 482, 438, [
+    territory('yugoslavia', 'Yugoslavia', 'southern-europe', 466, 501, [
       'austria',
       'hungary',
       'romania',
@@ -143,32 +143,32 @@ export const europeMap: MapDefinition = {
       'greece',
       'italy',
     ]),
-    territory('greece', 'Greece', 'southern-europe', 572, 482, [
+    territory('greece', 'Greece', 'southern-europe', 513, 588, [
       'italy',
       'yugoslavia',
       'bulgaria',
     ]),
-    territory('bulgaria', 'Bulgaria', 'southern-europe', 578, 404, [
+    territory('bulgaria', 'Bulgaria', 'southern-europe', 564, 529, [
       'yugoslavia',
       'romania',
       'greece',
     ]),
 
-    territory('baltic-states', 'Baltic States', 'eastern-europe', 594, 206, [
+    territory('baltic-states', 'Baltic States', 'eastern-europe', 525, 260, [
       'sweden',
       'finland',
       'western-russia',
       'belarus',
       'poland',
     ]),
-    territory('belarus', 'Belarus', 'eastern-europe', 648, 282, [
+    territory('belarus', 'Belarus', 'eastern-europe', 576, 326, [
       'baltic-states',
       'poland',
       'ukraine',
       'western-russia',
       'moscow',
     ]),
-    territory('ukraine', 'Ukraine', 'eastern-europe', 710, 322, [
+    territory('ukraine', 'Ukraine', 'eastern-europe', 659, 386, [
       'poland',
       'belarus',
       'czechoslovakia',
@@ -177,14 +177,14 @@ export const europeMap: MapDefinition = {
       'western-russia',
       'moscow',
     ]),
-    territory('western-russia', 'Western Russia', 'eastern-europe', 782, 218, [
+    territory('western-russia', 'Western Russia', 'eastern-europe', 784, 102, [
       'finland',
       'baltic-states',
       'belarus',
       'ukraine',
       'moscow',
     ]),
-    territory('moscow', 'Moscow', 'eastern-europe', 836, 304, [
+    territory('moscow', 'Moscow', 'eastern-europe', 668, 260, [
       'belarus',
       'ukraine',
       'western-russia',
