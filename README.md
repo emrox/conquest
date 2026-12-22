@@ -33,19 +33,20 @@ npm run preview # serve the production build
 - **Fair starts:** starting positions are balanced on every map by default.
 - **2–8 players:** mix local human commanders with computer opponents.
 - **AI commanders:** Balanced, Aggressive, and Defensive styles.
-- **Three-phase turns:** Placement, Attack, and Freemove, like the original.
+- **Three-phase turns:** Placement, Attack, and Free move, like the original.
 - **Victory objective:** conquer all territories, reach a percentage target, or
   lead in armies/territories after a set number of rounds.
-- **Attack scoring modes:** Even Chances, Weighted by Armies, Wildly Random,
-  Simulated Dice (Risk-style dice), and Pure Logic.
-- **Campaign options:** random or partitioned starting positions, optional
+- **Attack scoring modes:** Even chances, Weighted by armies, Wildly random,
+  Simulated dice (Risk-style dice), and Pure logic.
+- **Campaign options:** fair, random or partitioned starting positions, optional
   free-move restrictions, maximum armies per territory, and maximum new armies
   per turn.
 - **Automatic saves:** campaigns are saved to `localStorage` after every action
   and can be resumed from the setup screen.
 - **Standings and history graphs:** inspect territories, armies, income, held
   regions, and per-turn history.
-- **Responsive layout:** playable on desktop and smaller screens.
+- **A desktop of its own:** the map fills the screen like a 90s desktop, with windows
+  you can fold away and a taskbar. Works on desktops, tablets and phones.
 
 ## How to play
 
@@ -56,11 +57,11 @@ npm run preview # serve the production build
    highlighted bordering enemy territory. When you defeat the defenders, choose
    how many armies to move into the captured territory. At least one army must
    stay in every territory.
-4. **Freemove:** optionally move armies once between two bordering owned
+4. **Free move:** optionally move armies once between two bordering owned
    territories, leaving at least one behind, then end your turn.
 5. Eliminate all rivals or complete the chosen victory objective.
 
-Click **Rules** in the game or **How to Play** on the setup screen for the full
+Click **Rules** in the game or **How to play** on the setup screen for the full
 rules, including each attack-scoring mode.
 
 ## Project layout
@@ -71,6 +72,7 @@ src/
   ui/              Setup screen, SVG board, game view, modals, controller
   main.ts          Entry point
   style.css        All styling
+  assets/          Archivo typeface (SIL Open Font License, see archivo-LICENSE.txt)
 tests/             Vitest test suites
 ```
 

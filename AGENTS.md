@@ -67,20 +67,22 @@ TypeScript is strict with `noUnusedLocals` and `noUnusedParameters` enabled.
   `change` (`data-field`). Do not attach listeners to re-rendered elements.
 - `setupView.ts` — setup screen HTML, `defaultSetup()`, `normalizeSetup()`
   (defensive parsing of stored setup data).
-- `board.ts` — pure SVG string rendering for the board and setup previews: sea,
-  graticule, continent-tinted coastlines, territory outlines with owner fill, sea
-  lanes, army count/name labels (also click targets), and interaction state classes
-  (`selected`, `actionable`, `target`, `pending-target`, `hit-from`/`hit-to`).
-- `gameView.ts` — game shell HTML: topbar, phase stepper, context-sensitive
-  phase panel (human/AI/gameover), forces list, dispatch log.
-- `modals.ts` — overlay rendering: standings + history charts, rules, campaign
-  menu/settings, game-over banner with standings/chart.
+- `board.ts` — pure SVG string rendering for the board, the setup map and the taskbar
+  thumbnails: shallow water, region-tinted coastlines, territory outlines with owner fill,
+  sea lanes, army count/name labels (also click targets), and interaction state classes
+  (`selected`, `actionable`, `target`, `hit-from`/`hit-to`; targets get an extra `ants` path).
+- `windows.ts` — parts shared by all screens: wordmark (an outlined path, no font), crown,
+  `renderWindow` (a `<details>`, so folding needs no script), `renderSlider`.
+- `gameView.ts` — game shell HTML: map with legend, windows (turn, forces, dispatches), taskbar.
+- `modals.ts` — overlay rendering via `renderDialog`: standings + history charts, rules,
+  campaign menu/settings, game over with standings/charts.
 - `dom.ts` — `escapeHtml`, `clamp`, `formatNumber`.
 - `types.ts` — `UiState` (`selectedId`, freemove selection, slider counts,
   modal kind, `lastAttack` for hit animation).
 
 `src/main.ts` mounts the app. `src/style.css` is the single stylesheet; it uses
-CSS custom properties and does not depend on external fonts/assets.
+CSS custom properties. The one font, Archivo, is bundled in `src/assets/` with its licence;
+nothing is loaded from other servers.
 
 ### Tests — `tests/`
 
@@ -136,8 +138,10 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
 - Generation must stay deterministic across browsers: take randomness only from the
   passed `random`, and use only `+ - * /` and `Math.sqrt` on coordinates.
 - The setup form updates in place (`applyRandomMap` in `app.ts`), because a full
-  `renderScreen` would drop the slider being dragged. Optional extras sit in a
-  `<details>`; `renderScreen` carries its open state over.
+  `renderScreen` would drop the slider being dragged. It is only on screen while the
+  random map is selected.
+- Every `<details>` (windows, "More options") needs an `id`: `renderScreen` rebuilds them
+  and restores their open state by id from `unfolded`.
 
 ### Rules engine behavior
 
@@ -228,11 +232,16 @@ Run in Vitest's `node` environment (see `vite.config.ts`, which imports
 - SVG territory interaction classes are computed in `board.ts` from phase,
   current player type (only human turns get actionable/target highlights), and
   `UiState`.
-- Styling uses CSS variables at the top of `src/style.css`; keep new components
-  consistent with the existing dark navy/gold visual language. Avoid external
-  fonts/assets and avoid `color-mix` for broad browser compatibility.
-- The game is responsive: below 900px the sidebar stacks under the board; below
-  680px setup cards/options collapse to one column.
+- Visual language: the map is the desktop. Flat sea as page background (`--sea`, per
+  `.climate-*`), square light windows with navy title bars, a taskbar below, navy as the
+  selection colour. No gradients, glass, rounded cards or small labels above headings.
+  Icons are drawn as SVG. Avoid external fonts/assets and `color-mix`.
+- Map labels are dark (`#0d2a33`) on the owner's or region's colour, so new commander and
+  region colours need a contrast of at least 4.5 against it. `normalizeSetup` replaces
+  stored commander colours that are not in `PLAYER_COLORS`.
+- `MapDefinition.cropped` draws a frame around maps whose land is cut off at the edge (Europe).
+- The game is responsive: the setup windows move below the map at 1180px, the game windows
+  at 900px, and below 680px everything is one column with finger-sized controls.
 
 ## Common tasks
 

@@ -1,5 +1,5 @@
 import { chooseAttack, chooseFreeMove, chooseOccupyCount, planAiPlacement } from '../game/ai';
-import { OBJECTIVE_PRESETS, PLACEMENT_LABELS, PLAYER_COLORS, presetIdToObjective } from '../game/config';
+import { AI_STYLE_LABELS, OBJECTIVE_PRESETS, PLACEMENT_LABELS, PLAYER_COLORS, presetIdToObjective } from '../game/config';
 import {
   attack,
   createGame,
@@ -32,7 +32,7 @@ import {
   type SetupConfig,
 } from '../game/persistence';
 import type { AiStyle, AttackScoring, Climate, FreeMoveMode, GameOptions, GameState, NewGameConfig, PlacementMode } from '../game/types';
-import { renderMapPreviewSvg } from './board';
+import { climateClass, renderMapPreviewSvg, renderMapThumb } from './board';
 import { clamp, escapeHtml } from './dom';
 import { renderGameView } from './gameView';
 import { renderOverlay } from './modals';
@@ -42,13 +42,13 @@ import {
   RANDOM_SLIDERS,
   randomSeed,
   randomSliderText,
-  renderArenaHint,
+  renderMapFacts,
   renderMoreSummary,
-  renderRandomSummary,
   renderSetupScreen,
   surpriseMapId,
 } from './setupView';
 import { createUiState, type ModalKind, type UiState } from './types';
+import { sliderFill } from './windows';
 
 function cloneOptions(options: GameOptions): GameOptions {
   return { ...options, objective: { ...options.objective } };
@@ -67,6 +67,8 @@ export class ConquestApp {
   private aiGeneration = 0;
   private attackAnimKey = 0;
   private toastTimer: number | null = null;
+  /** Which windows and sections are unfolded, by id. A render rebuilds them, so it has to be remembered. */
+  private unfolded = new Map<string, boolean>();
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -76,6 +78,9 @@ export class ConquestApp {
     this.toastEl = this.root.querySelector<HTMLElement>('#toast-root')!;
     this.setup = normalizeSetup(loadSetup());
     this.hasSavedGame = loadGame() !== null;
+    // Small screens start with the extras folded away and the map in sight.
+    const roomy = window.matchMedia('(min-width: 901px)').matches;
+    for (const id of ['more-options', 'forces-window', 'dispatches-window']) this.unfolded.set(id, roomy);
 
     this.root.addEventListener('click', (event) => this.handleClick(event));
     this.root.addEventListener('input', (event) => this.handleInput(event));
@@ -90,14 +95,13 @@ export class ConquestApp {
   }
 
   private renderScreen(): void {
-    if (!this.state) {
-      const moreOpen = this.screenEl.querySelector<HTMLDetailsElement>('.more-options')?.open ?? false;
-      this.screenEl.innerHTML = renderSetupScreen(this.setup, this.hasSavedGame);
-      this.screenEl.querySelector<HTMLDetailsElement>('.more-options')!.open = moreOpen;
-      return;
+    for (const section of this.screenEl.querySelectorAll('details')) this.unfolded.set(section.id, section.open);
+    this.screenEl.innerHTML = this.state
+      ? renderGameView(this.state, getMap(this.state.mapId), this.ui)
+      : renderSetupScreen(this.setup, this.hasSavedGame);
+    for (const section of this.screenEl.querySelectorAll('details')) {
+      section.open = this.unfolded.get(section.id) ?? section.open;
     }
-    const map = getMap(this.state.mapId);
-    this.screenEl.innerHTML = renderGameView(this.state, map, this.ui);
     requestAnimationFrame(() => {
       const log = this.root.querySelector<HTMLElement>('#game-log');
       if (log) log.scrollTop = log.scrollHeight;
@@ -300,16 +304,12 @@ export class ConquestApp {
     switch (action) {
       case 'select-map': {
         const mapId = actionEl.dataset.mapId;
-        if (mapId && MAPS.some((map) => map.id === mapId)) {
+        if (mapId && (mapId === this.setup.randomMapId || MAPS.some((map) => map.id === mapId))) {
           this.setup.mapId = mapId;
           this.renderScreen();
         }
         return;
       }
-      case 'select-random-map':
-        this.setup.mapId = this.setup.randomMapId;
-        this.renderScreen();
-        return;
       case 'shuffle-map':
         this.randomField('seed').value = String(randomSeed());
         this.applyRandomMap();
@@ -427,6 +427,8 @@ export class ConquestApp {
     const el = event.target as HTMLInputElement | null;
     if (!el || !el.dataset) return;
 
+    if (el.type === 'range') el.style.setProperty('--fill', sliderFill(Number(el.value), Number(el.min), Number(el.max)));
+
     if (el.dataset.field === 'player-name') {
       const index = Number(el.dataset.playerIndex);
       const player = this.setup.players[index];
@@ -472,7 +474,7 @@ export class ConquestApp {
   }
 
   /**
-   * Rebuilds the random map from its form and selects it. Only the parts around the
+   * Rebuilds the random map from its form. Only the parts around the
    * controls are replaced: a full render would drop the slider being dragged.
    */
   private applyRandomMap(): void {
@@ -492,20 +494,16 @@ export class ConquestApp {
     this.setup.mapId = this.setup.randomMapId;
 
     const map = getMap(this.setup.mapId);
-    const preview = this.root.querySelector<HTMLElement>('#random-map-preview')!;
-    preview.innerHTML = renderMapPreviewSvg(map);
-    this.root.querySelector('#random-map-summary')!.innerHTML = renderRandomSummary(map);
-    this.root.querySelector('#arena-hint')!.innerHTML = renderArenaHint(map);
+    this.root.querySelector('.desk')!.className = `desk setup ${climateClass(map)}`;
+    this.root.querySelector('#map-preview')!.innerHTML = renderMapPreviewSvg(map);
+    this.root.querySelector('#random-map-thumb')!.innerHTML = renderMapThumb(map);
+    this.root.querySelector<HTMLElement>('#random-map-thumb')!.parentElement!.dataset.mapId = map.id;
+    this.root.querySelector('#map-facts')!.innerHTML = renderMapFacts(map);
     // Small maps limit regions and capitals. Labels show the real number; sliders keep the wish.
     const config = parseRandomMapId(this.setup.randomMapId)!;
     this.root.querySelector('#random-more-summary')!.innerHTML = renderMoreSummary(config);
     for (const field of RANDOM_SLIDERS) {
       this.updateSliderOutput(`#random-${field}-value`, randomSliderText(config, field));
-    }
-    for (const card of this.root.querySelectorAll('.map-card')) {
-      const selected = card.contains(preview);
-      card.classList.toggle('selected', selected);
-      (selected ? preview : card).setAttribute('aria-pressed', String(selected));
     }
   }
 
@@ -531,22 +529,11 @@ export class ConquestApp {
         // Out-of-range input was clamped for the map; show the seed that is really used.
         el.value = String(parseRandomMapId(this.setup.randomMapId)!.seed);
         return;
-      case 'player-type': {
-        const index = Number(el.dataset.playerIndex);
-        const player = this.setup.players[index];
-        if (player) {
-          player.type = value === 'human' ? 'human' : 'ai';
-          this.renderScreen();
-        }
-        return;
-      }
-      case 'player-style': {
-        const index = Number(el.dataset.playerIndex);
-        const player = this.setup.players[index];
-        if (player) {
-          const styles: AiStyle[] = ['balanced', 'aggressive', 'defensive'];
-          player.style = styles.includes(value as AiStyle) ? (value as AiStyle) : 'balanced';
-        }
+      case 'player-kind': {
+        const player = this.setup.players[Number(el.dataset.playerIndex)];
+        if (!player) return;
+        player.type = value === 'human' ? 'human' : 'ai';
+        if (Object.hasOwn(AI_STYLE_LABELS, value)) player.style = value as AiStyle;
         return;
       }
       case 'objective': {

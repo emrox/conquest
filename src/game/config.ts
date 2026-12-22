@@ -1,15 +1,15 @@
 import type { Edges, Landform, SeaRoutes, TerritorySize } from './maps/random';
-import type { AiStyle, AttackScoring, Climate, GameOptions, Objective, PlacementMode } from './types';
+import type { AiStyle, AttackScoring, Climate, FreeMoveMode, GameOptions, Objective, PlacementMode, PlayerConfig } from './types';
 
 export const PLAYER_COLORS = [
-  '#e5484d',
-  '#3b82f6',
-  '#22c55e',
-  '#f59e0b',
-  '#a855f7',
-  '#06b6d4',
-  '#ec4899',
-  '#84cc16',
+  '#ef5f55',
+  '#5b8cf0',
+  '#4fbf6a',
+  '#f5bd3d',
+  '#a684e0',
+  '#38a5b5',
+  '#ef86c0',
+  '#c3dc55',
 ];
 
 export const PLAYER_NAMES = [
@@ -33,11 +33,11 @@ export const DEFAULT_OPTIONS: GameOptions = {
 };
 
 export const ATTACK_SCORING_LABELS: Record<AttackScoring, string> = {
-  even: 'Even Chances',
-  weighted: 'Weighted by Armies',
-  random: 'Wildly Random',
-  dice: 'Simulated Dice',
-  logic: 'Pure Logic',
+  even: 'Even chances',
+  weighted: 'Weighted by armies',
+  random: 'Wildly random',
+  dice: 'Simulated dice',
+  logic: 'Pure logic',
 };
 
 export const LANDFORM_LABELS: Record<Landform, string> = {
@@ -67,6 +67,17 @@ export const CLIMATE_LABELS: Record<Climate, string> = {
   ice: 'Ice age',
   desert: 'Desert',
   jungle: 'Jungle',
+};
+
+/** Who plays a seat, as one label. */
+export function playerKindLabel({ type, style }: Pick<PlayerConfig, 'type' | 'style'>): string {
+  return type === 'human' ? 'Human' : `Computer, ${AI_STYLE_LABELS[style].toLowerCase()}`;
+}
+
+export const FREE_MOVE_LABELS: Record<FreeMoveMode, string> = {
+  always: 'At end of turn',
+  'after-conquest': 'After a conquest',
+  none: 'Never',
 };
 
 export const PLACEMENT_LABELS: Record<PlacementMode, string> = {

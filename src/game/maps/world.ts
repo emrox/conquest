@@ -18,12 +18,12 @@ export const worldMap: MapDefinition = {
   width: 1080,
   height: 700,
   continents: [
-    { id: 'north-america', name: 'North America', bonus: 5, color: '#60a5fa' },
-    { id: 'south-america', name: 'South America', bonus: 2, color: '#34d399' },
-    { id: 'europe', name: 'Europe', bonus: 5, color: '#a78bfa' },
-    { id: 'africa', name: 'Africa', bonus: 3, color: '#fbbf24' },
-    { id: 'asia', name: 'Asia', bonus: 7, color: '#f87171' },
-    { id: 'oceania', name: 'Oceania', bonus: 2, color: '#22d3ee' },
+    { id: 'north-america', name: 'North America', bonus: 5, color: '#7aa7ea' },
+    { id: 'south-america', name: 'South America', bonus: 2, color: '#6ccf78' },
+    { id: 'europe', name: 'Europe', bonus: 5, color: '#ab88d6' },
+    { id: 'africa', name: 'Africa', bonus: 3, color: '#f7dd62' },
+    { id: 'asia', name: 'Asia', bonus: 7, color: '#f58279' },
+    { id: 'oceania', name: 'Oceania', bonus: 2, color: '#b9ab55' },
   ],
   territories: [
     territory('alaska', 'Alaska', 'north-america', 66, 116, [

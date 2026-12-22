@@ -3,6 +3,15 @@ import { getPolygons } from '../game/maps';
 import type { Climate, GameState, MapDefinition } from '../game/types';
 import type { UiState } from './types';
 import { escapeHtml } from './dom';
+import { CROWN } from './windows';
+
+/** The class that colours sea, wasteland and ground for a map. The sea itself is the page background. */
+export function climateClass(map: MapDefinition): string {
+  return `climate-${map.climate ?? 'temperate'}`;
+}
+
+/** Land nobody owns yet. */
+const NEUTRAL = '#aeb6c4';
 
 function wrapLabel(name: string): string[] {
   const words = name.split(' ');
@@ -36,34 +45,45 @@ function renderTerrain(map: MapDefinition): string {
   return `<use href="#land-${map.id}" class="terrain-cover" fill="url(#terrain-${map.id})" />`;
 }
 
-/** Everything below the territories: sea, grid, coastlines tinted per continent, unplayable land. */
+/** Everything below the territories: shallow water, unplayable land and its mountains. */
 function renderBackdrop(map: MapDefinition): string {
   const data = getPolygons(map.id);
   const land = `land-${map.id}`;
   const terrain = TERRAIN[map.climate ?? 'temperate'];
-  const continentCoasts = map.continents
-    .map((continent) => {
-      const members = map.territories.filter((t) => t.continent === continent.id);
-      return `<path class="continent-coast" stroke="${continent.color}" d="${members.map((t) => data.shapes[t.id]).join('')}" />`;
-    })
-    .join('');
   return `
       <defs>
-        <radialGradient id="sea-${map.id}" cx="50%" cy="42%" r="75%">
-          <stop class="sea-center" offset="0%" />
-          <stop class="sea-rim" offset="100%" />
-        </radialGradient>
-        <clipPath id="frame-${map.id}"><rect width="${map.width}" height="${map.height}" rx="10" /></clipPath>
         ${terrain ? `<pattern id="terrain-${map.id}" width="26" height="22" patternUnits="userSpaceOnUse"><path class="terrain" d="${terrain}" /></pattern>` : ''}
         <path id="${land}" d="${Object.values(data.shapes).join('')}${data.scenery}" />
       </defs>
-      <rect width="${map.width}" height="${map.height}" fill="url(#sea-${map.id})" />
-      <path class="graticule" d="${data.graticule}" />
-      <use href="#${land}" class="shallows" stroke-width="16" />
-      <use href="#${land}" class="shallows" stroke-width="9" />
-      ${continentCoasts}
+      <use href="#${land}" class="shallows outer" />
+      <use href="#${land}" class="shallows inner" />
       <path class="scenery" d="${data.scenery}" />
       <path class="peaks" d="${data.peaks ?? ''}" />
+  `;
+}
+
+/** Routes that leave the map run on across the open sea, so it is clear they come back on the other side. */
+function renderOpenSeaRoutes(map: MapDefinition): string {
+  const lanes = getPolygons(map.id).seaLanes.map((lane) => lane.path).join('');
+  let path = '';
+  for (const [, x, y, dx, dy] of lanes.matchAll(/M([-\d.]+),([-\d.]+)l([-\d.]+),([-\d.]+)/g)) {
+    for (const [endX, endY] of [[Number(x), Number(y)], [Number(x) + Number(dx), Number(y) + Number(dy)]]) {
+      if (endX < 1) path += `M${endX},${endY}h-900`;
+      if (endX > map.width - 1) path += `M${endX},${endY}h900`;
+    }
+  }
+  return `<path class="sea-lane" d="${path}" />`;
+}
+
+function renderSvg(map: MapDefinition, className: string, content: string): string {
+  const frame = `M0,0H${map.width}V${map.height}H0z`;
+  return `
+    <svg class="${className}" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(map.name)} map">
+      ${map.cropped ? `<clipPath id="frame-${map.id}"><path d="${frame}" /></clipPath><g clip-path="url(#frame-${map.id})">` : ''}
+      ${renderBackdrop(map)}
+      ${content}
+      ${map.cropped ? `</g><path class="map-frame" d="${frame}" />` : ''}
+    </svg>
   `;
 }
 
@@ -116,14 +136,13 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
   for (const territory of map.territories) {
     const t = state.territories[territory.id];
     const owner = t.owner !== null ? state.players[t.owner] : null;
-    const color = owner ? owner.color : '#4b5a6d';
+    const color = owner ? owner.color : NEUTRAL;
     const continent = map.continents.find((candidate) => candidate.id === territory.continent);
     const classes = ['territory'];
     if (selectedForDisplay === territory.id) classes.push('selected');
     if (actionable.has(territory.id)) classes.push('actionable');
     if (targets.has(territory.id)) classes.push('target');
     if (state.pendingOccupation?.to === territory.id) classes.push('pending-target');
-    if (ui.freeMoveTo === territory.id) classes.push('target');
     if (!owner) classes.push('neutral');
     if (ui.lastAttack?.from === territory.id) classes.push('hit-from');
     if (ui.lastAttack?.to === territory.id) classes.push('hit-to');
@@ -137,6 +156,7 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
       <g class="${classes.join(' ')}" data-action="territory" data-id="${territory.id}" style="--territory-color:${color}">
         <title>${escapeHtml(tooltip)}</title>
         <path class="territory-shape" d="${data.shapes[territory.id]}" />
+        ${targets.has(territory.id) ? `<path class="ants" d="${data.shapes[territory.id]}" />` : ''}
       </g>
     `);
   }
@@ -151,48 +171,84 @@ export function renderBoardSvg(state: GameState, map: MapDefinition, ui: UiState
 
   const labels = map.territories
     .map((territory) => {
-      const { armies } = state.territories[territory.id];
+      const { armies, owner } = state.territories[territory.id];
+      const color = owner !== null ? state.players[owner].color : NEUTRAL;
+      const selected = selectedForDisplay === territory.id ? ' selected' : '';
       const lines = wrapLabel(territory.name);
       const armyY = territory.y - (lines.length * 11 - 9) / 2;
       const nameLines = lines
         .map((line, index) => `<tspan x="${territory.x}" y="${armyY + 12 + index * 11}">${escapeHtml(line)}</tspan>`)
         .join('');
       return `
-      <g class="territory-marker" data-action="territory" data-id="${territory.id}">
-        <text class="army-count" x="${territory.x}" y="${armyY}" style="font-size:${armies >= 100 ? 12 : 15}px">${territory.capital ? '<tspan class="capital-star">★</tspan> ' : ''}${armies}</text>
+      <g class="territory-marker${selected}" data-action="territory" data-id="${territory.id}" style="--territory-color:${color}">
+        ${territory.capital ? `<path class="capital" transform="translate(${territory.x - 10 - String(armies).length * 4.5 - 6},${armyY - 11}) scale(0.72)" d="${CROWN}" />` : ''}
+        <text class="army-count" x="${territory.x + (territory.capital ? 6 : 0)}" y="${armyY}" style="font-size:${armies >= 100 ? 13 : 16}px">${armies}</text>
         <text class="territory-label">${nameLines}</text>
       </g>
     `;
     })
     .join('');
 
-  return `
-    <svg class="board-svg climate-${map.climate ?? 'temperate'}" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeHtml(map.name)} campaign map">
-      <g clip-path="url(#frame-${map.id})">
-      ${renderBackdrop(map)}
+  const coasts = map.continents
+    .map((continent) => {
+      const members = map.territories.filter((territory) => territory.continent === continent.id);
+      return `<path class="continent-coast" stroke="${continent.color}" d="${members.map((t) => data.shapes[t.id]).join('')}" />`;
+    })
+    .join('');
+
+  return renderSvg(
+    map,
+    'board-svg',
+    `
+      ${coasts}
+      ${renderOpenSeaRoutes(map)}
+      <g class="lane-layer">${lanes}</g>
       <g class="territory-layer">${territoryShapes.join('')}</g>
       <path class="continent-border" d="${data.continentBorders}" />
       <g class="territory-layer">${highlightedShapes.join('')}</g>
       ${renderTerrain(map)}
-      <g class="lane-layer">${lanes}</g>
-      <g class="labels-layer">${labels}</g>
-      </g>
-    </svg>
-  `;
+      <g class="labels-layer">${labels}</g>`,
+  );
 }
 
-export function renderMapPreviewSvg(map: MapDefinition): string {
+function renderRegionShapes(map: MapDefinition): string {
   const data = getPolygons(map.id);
   const colors = new Map(map.continents.map((continent) => [continent.id, continent.color]));
-  const shapes = map.territories
+  return map.territories
     .map((t) => `<path class="preview-shape" d="${data.shapes[t.id]}" fill="${colors.get(t.continent)}" />`)
     .join('');
-  return `
-    <svg class="map-preview climate-${map.climate ?? 'temperate'}" viewBox="0 0 ${map.width} ${map.height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      ${renderBackdrop(map)}
-      ${shapes}
+}
+
+/** The map before a game: coloured by region, with region names and bonuses written on the land. */
+export function renderMapPreviewSvg(map: MapDefinition): string {
+  const labels = map.continents
+    .map((continent) => {
+      const members = map.territories.filter((t) => t.continent === continent.id);
+      const [x, y] = [0, 1].map((axis) => members.reduce((sum, t) => sum + [t.x, t.y][axis], 0) / members.length);
+      const distance = (t: { x: number; y: number }) => (t.x - x) * (t.x - x) + (t.y - y) * (t.y - y);
+      // The most central territory without a capital marker has a spot that is surely on land.
+      const [spot] = [...members].sort((a, b) => Number(!!a.capital) - Number(!!b.capital) || distance(a) - distance(b));
+      return `<text class="region-label" x="${spot.x}" y="${spot.y + 6}" style="--territory-color:${continent.color}">${escapeHtml(continent.name)} <tspan class="region-bonus">+${continent.bonus}</tspan></text>`;
+    })
+    .join('');
+  const capitals = map.territories
+    .filter((t) => t.capital)
+    .map((t) => `<g class="capital-badge" transform="translate(${t.x},${t.y})"><circle r="13" /><path transform="translate(-7.7,-5.6) scale(0.7)" d="${CROWN}" /></g>`)
+    .join('');
+  return renderSvg(
+    map,
+    'map-preview',
+    `
+      ${renderOpenSeaRoutes(map)}
+      <path class="sea-lane" d="${getPolygons(map.id).seaLanes.map((lane) => lane.path).join('')}" />
+      ${renderRegionShapes(map)}
       ${renderTerrain(map)}
-      <path class="preview-lane" d="${data.seaLanes.map((lane) => lane.path).join('')}" />
-    </svg>
-  `;
+      ${capitals}
+      ${labels}`,
+  );
+}
+
+/** A tiny picture of the map for its taskbar button. */
+export function renderMapThumb(map: MapDefinition): string {
+  return `<svg class="map-thumb ${climateClass(map)}" viewBox="0 0 ${map.width} ${map.height}" aria-hidden="true"><path class="scenery" d="${getPolygons(map.id).scenery}" />${renderRegionShapes(map)}</svg>`;
 }

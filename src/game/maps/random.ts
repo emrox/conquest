@@ -595,7 +595,7 @@ function createNamer(random: Random): () => string {
 }
 
 const REGION_COLORS = [
-  '#60a5fa', '#34d399', '#a78bfa', '#fbbf24', '#f87171', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#cbd5e1',
+  '#7aa7ea', '#6ccf78', '#ab88d6', '#f7dd62', '#f58279', '#b9ab55', '#ea94e2', '#cfe07a', '#f2a65a', '#d3d7de',
 ];
 
 /** Corner loops around a set of cells. Three cells meet at a corner, so each loop is unambiguous. */

@@ -4,6 +4,7 @@ import {
   CLIMATE_LABELS,
   DEFAULT_OPTIONS,
   EDGE_LABELS,
+  FREE_MOVE_LABELS,
   LANDFORM_LABELS,
   OBJECTIVE_PRESETS,
   PLACEMENT_LABELS,
@@ -12,14 +13,16 @@ import {
   SEA_ROUTE_LABELS,
   TERRITORY_SIZE_LABELS,
   objectiveToPresetId,
+  playerKindLabel,
   presetIdToObjective,
 } from '../game/config';
 import { getMap, MAPS } from '../game/maps';
 import { parseRandomMapId, RANDOM_MAP_LIMITS, randomMapId, type RandomMapConfig } from '../game/maps/random';
 import type { SetupConfig } from '../game/persistence';
 import type { AiStyle, AttackScoring, FreeMoveMode, GameOptions, MapDefinition, PlacementMode, PlayerConfig } from '../game/types';
-import { renderMapPreviewSvg } from './board';
+import { climateClass, renderMapPreviewSvg, renderMapThumb } from './board';
 import { escapeHtml } from './dom';
+import { renderCross, renderCrown, renderSlider, renderWindow, renderWordmark } from './windows';
 
 export function defaultPlayer(index: number, type: PlayerConfig['type'] = index === 0 ? 'human' : 'ai'): PlayerConfig {
   return {
@@ -132,10 +135,7 @@ export function normalizeSetup(candidate: SetupConfig | null): SetupConfig {
   const sourcePlayers = Array.isArray(candidate.players) ? candidate.players : [];
   const players: PlayerConfig[] = sourcePlayers.slice(0, 8).map((player, index) => {
     const fallback = defaultPlayer(index);
-    const color =
-      typeof player?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(player.color)
-        ? player.color
-        : fallback.color;
+    const color = PLAYER_COLORS.includes(player?.color) ? player.color : fallback.color;
     return {
       name: typeof player?.name === 'string' ? player.name.slice(0, 18) : fallback.name,
       color,
@@ -154,15 +154,6 @@ export function normalizeSetup(candidate: SetupConfig | null): SetupConfig {
   };
 }
 
-function renderContinentChips(map: MapDefinition): string {
-  return map.continents
-    .map(
-      (continent) =>
-        `<span class="continent-chip"><span class="continent-dot" style="background:${continent.color}"></span>${escapeHtml(continent.name)} <b>+${continent.bonus}</b></span>`,
-    )
-    .join('');
-}
-
 export const RANDOM_SLIDERS = ['territories', 'water', 'regions', 'wasteland', 'capitals'] as const;
 
 export function randomSliderText(config: RandomMapConfig, field: (typeof RANDOM_SLIDERS)[number]): string {
@@ -170,21 +161,9 @@ export function randomSliderText(config: RandomMapConfig, field: (typeof RANDOM_
   return field === 'water' || field === 'wasteland' ? `${config[field]}%` : String(config[field]);
 }
 
-export function renderRandomSummary(map: MapDefinition): string {
-  const capitals = map.territories.filter((territory) => territory.capital).length;
-  return `
-    <div class="map-card-head">
-      <span class="map-card-title">${escapeHtml(map.name)}</span>
-      <span class="map-chip">Random map</span>
-      <span class="map-chip">${map.territories.length} territories</span>
-      ${capitals > 0 ? `<span class="map-chip">★ ${capitals} ${capitals === 1 ? 'capital' : 'capitals'}</span>` : ''}
-    </div>
-    <div class="continent-chips">${renderContinentChips(map)}</div>
-  `;
-}
-
-export function renderArenaHint(map: MapDefinition): string {
-  return `The selected arena has <strong>${map.territories.length}</strong> territories grouped into <strong>${map.continents.length}</strong> regions.`;
+/** One line about the chosen map for the end of the taskbar. */
+export function renderMapFacts(map: MapDefinition): string {
+  return `${escapeHtml(map.name)}: ${map.territories.length} territories, ${map.continents.length} regions`;
 }
 
 /** Says how many extras are in use, so they are noticed while the section is closed. */
@@ -196,232 +175,177 @@ export function renderMoreSummary(config: RandomMapConfig): string {
     config.territorySize === 'mixed',
     config.climate !== 'temperate',
   ].filter(Boolean).length;
-  return `More options${active > 0 ? ` <span class="map-chip">${active} active</span>` : ''}`;
+  return `More options${active > 0 ? ` <span class="active-count">${active} active</span>` : ''}`;
 }
 
-function renderRandomCard(setup: SetupConfig): string {
-  const config = parseRandomMapId(setup.randomMapId)!;
-  const map = getMap(setup.randomMapId);
-  const selected = setup.mapId === setup.randomMapId;
-  const slider = (field: (typeof RANDOM_SLIDERS)[number], label: string) => `
-    <label class="field">
-      <span>${label}</span>
-      <span class="slider-row">
-        <input type="range" min="${RANDOM_MAP_LIMITS[field].min}" max="${RANDOM_MAP_LIMITS[field].max}" value="${config[field]}" data-field="random-${field}" />
-        <output class="slider-value" id="random-${field}-value">${randomSliderText(config, field)}</output>
-      </span>
-    </label>`;
-  const select = (field: 'landform' | 'seaRoutes' | 'territorySize' | 'edges' | 'climate', label: string, labels: Record<string, string>) => `
-    <label class="field">
-      <span>${label}</span>
-      <select data-field="random-${field}">
-        ${Object.entries(labels)
-          .map(([value, text]) => `<option value="${value}"${config[field] === value ? ' selected' : ''}>${text}</option>`)
-          .join('')}
-      </select>
-    </label>`;
+function renderRow(label: string, control: string): string {
+  return `<label class="row"><span>${label}</span>${control}</label>`;
+}
+
+function renderSelect(field: string, options: { value: string; label: string }[], selected: string, attributes = ''): string {
   return `
-    <div class="map-card random-card${selected ? ' selected' : ''}">
-      <button type="button" class="map-preview-wrap" id="random-map-preview" data-action="select-random-map" aria-pressed="${selected}" aria-label="Play on the random map">${renderMapPreviewSvg(map)}</button>
-      <div class="map-card-body">
-        <div class="random-head">
-          <div id="random-map-summary">${renderRandomSummary(map)}</div>
-          <button type="button" class="btn secondary" data-action="surprise-map">Surprise me</button>
-        </div>
-        <div class="random-controls">
-          ${slider('territories', 'Territories')}
-          ${slider('water', 'Water')}
-          ${slider('regions', 'Regions')}
-          ${select('landform', 'Land', LANDFORM_LABELS)}
-          ${select('seaRoutes', 'Sea routes', SEA_ROUTE_LABELS)}
-          <div class="field">
-            <label for="random-seed">Seed</label>
-            <span class="seed-row">
-              <input type="number" id="random-seed" min="${RANDOM_MAP_LIMITS.seed.min}" max="${RANDOM_MAP_LIMITS.seed.max}" value="${config.seed}" data-field="random-seed" />
-              <button type="button" class="btn subtle" data-action="shuffle-map">Shuffle</button>
-            </span>
-          </div>
-        </div>
-        <details class="more-options">
-          <summary id="random-more-summary">${renderMoreSummary(config)}</summary>
-          <div class="random-controls">
-            ${select('edges', 'Map edges', EDGE_LABELS)}
-            ${select('territorySize', 'Territory size', TERRITORY_SIZE_LABELS)}
-            ${select('climate', 'Climate', CLIMATE_LABELS)}
-            ${slider('wasteland', 'Wasteland')}
-            ${slider('capitals', 'Capitals')}
-          </div>
-        </details>
-      </div>
-    </div>
-  `;
+    <select data-field="${field}" ${attributes}>
+      ${options
+        .map((option) => `<option value="${option.value}"${option.value === selected ? ' selected' : ''}>${option.label}</option>`)
+        .join('')}
+    </select>`;
 }
 
-export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): string {
-  const mapCards = MAPS.map((map) => {
-    const selected = map.id === setup.mapId;
-    return `
-      <button type="button" class="map-card${selected ? ' selected' : ''}" data-action="select-map" data-map-id="${map.id}" aria-pressed="${selected}">
-        <div class="map-preview-wrap">${renderMapPreviewSvg(map)}</div>
-        <div class="map-card-body">
-          <div class="map-card-head">
-            <span class="map-card-title">${escapeHtml(map.name)}</span>
-            <span class="map-chip">${map.territories.length} territories</span>
-          </div>
-          <p class="map-description">${escapeHtml(map.description)}</p>
-          <div class="continent-chips">${renderContinentChips(map)}</div>
-        </div>
-      </button>
-    `;
-  }).join('');
+function fromLabels(labels: Record<string, string>): { value: string; label: string }[] {
+  return Object.entries(labels).map(([value, label]) => ({ value, label }));
+}
 
-  const playerRows = setup.players
+function renderRandomWindow(setup: SetupConfig): string {
+  const config = parseRandomMapId(setup.randomMapId)!;
+  const slider = (field: (typeof RANDOM_SLIDERS)[number], label: string) => {
+    const { min, max } = RANDOM_MAP_LIMITS[field];
+    return `
+      <label class="row slider-row">
+        <span>${label}</span>
+        ${renderSlider(config[field], min, max, `data-field="random-${field}"`)}
+        <output id="random-${field}-value">${randomSliderText(config, field)}</output>
+      </label>`;
+  };
+  const select = (
+    field: 'landform' | 'seaRoutes' | 'territorySize' | 'edges' | 'climate',
+    label: string,
+    labels: Record<string, string>,
+  ) => renderRow(label, renderSelect(`random-${field}`, fromLabels(labels), config[field]));
+  const { min, max } = RANDOM_MAP_LIMITS.seed;
+  return renderWindow(
+    'map-window',
+    'Random map',
+    `
+      ${slider('territories', 'Territories')}
+      ${slider('water', 'Water')}
+      ${slider('regions', 'Regions')}
+      ${select('landform', 'Land', LANDFORM_LABELS)}
+      ${select('seaRoutes', 'Sea routes', SEA_ROUTE_LABELS)}
+      <details class="more-options" id="more-options">
+        <summary id="random-more-summary">${renderMoreSummary(config)}</summary>
+        ${slider('wasteland', 'Wasteland')}
+        ${slider('capitals', 'Capitals')}
+        ${select('edges', 'Map edges', EDGE_LABELS)}
+        ${select('territorySize', 'Territory size', TERRITORY_SIZE_LABELS)}
+        ${select('climate', 'Climate', CLIMATE_LABELS)}
+      </details>
+      ${renderRow('Seed', `<input type="number" min="${min}" max="${max}" value="${config.seed}" data-field="random-seed" />`)}
+      <div class="button-row">
+        <button type="button" class="btn" data-action="surprise-map">Surprise me</button>
+        <button type="button" class="btn" data-action="shuffle-map">Shuffle</button>
+      </div>
+    `,
+  );
+}
+
+function renderFixedMapWindow(map: MapDefinition): string {
+  const regions = map.continents
+    .map((continent) => {
+      const size = map.territories.filter((territory) => territory.continent === continent.id).length;
+      return `
+        <tr>
+          <th scope="row"><span class="swatch" style="background:${continent.color}"></span>${escapeHtml(continent.name)}</th>
+          <td>${size}</td>
+          <td>+${continent.bonus}</td>
+        </tr>`;
+    })
+    .join('');
+  return renderWindow(
+    'map-window',
+    escapeHtml(map.name),
+    `
+      <p>${escapeHtml(map.description)}</p>
+      <table class="data-table">
+        <thead><tr><th scope="col">Region</th><th scope="col">Territories</th><th scope="col">Bonus</th></tr></thead>
+        <tbody>${regions}</tbody>
+      </table>
+    `,
+  );
+}
+
+/** Who can play a seat: a person, or the computer in one of its styles. */
+const PLAYER_KINDS = [
+  { value: 'human', label: 'Human' },
+  ...(Object.keys(AI_STYLE_LABELS) as AiStyle[]).map((style) => ({ value: style as string, label: playerKindLabel({ type: 'ai', style }) })),
+];
+
+function renderCommandersWindow(setup: SetupConfig): string {
+  const rows = setup.players
     .map((player, index) => {
-      const ai = player.type === 'ai';
-      const styleOptions = (Object.keys(AI_STYLE_LABELS) as AiStyle[])
-        .map(
-          (style) =>
-            `<option value="${style}"${player.style === style ? ' selected' : ''}>${AI_STYLE_LABELS[style]}</option>`,
-        )
-        .join('');
+      const name = escapeHtml(player.name);
       return `
         <div class="player-row">
-          <button type="button" class="color-swatch" data-action="cycle-color" data-player-index="${index}" style="background:${player.color}" title="Change colour" aria-label="Change colour for ${escapeHtml(player.name)}"></button>
-          <input class="player-name-input" type="text" value="${escapeHtml(player.name)}" data-field="player-name" data-player-index="${index}" maxlength="18" aria-label="Commander name" />
-          <select class="player-type-select" data-field="player-type" data-player-index="${index}" aria-label="Player type">
-            <option value="human"${player.type === 'human' ? ' selected' : ''}>Human</option>
-            <option value="ai"${player.type === 'ai' ? ' selected' : ''}>Computer</option>
-          </select>
-          ${
-            ai
-              ? `<select class="player-style-select" data-field="player-style" data-player-index="${index}" aria-label="Computer style">${styleOptions}</select>`
-              : `<span class="player-tag human-tag">Local</span>`
-          }
-          <button type="button" class="icon-btn remove-btn" data-action="remove-player" data-player-index="${index}" ${setup.players.length <= 2 ? 'disabled' : ''} title="Remove commander" aria-label="Remove commander">×</button>
+          <button type="button" class="swatch" data-action="cycle-color" data-player-index="${index}" style="background:${player.color}" title="Change colour" aria-label="Change colour for ${name}"></button>
+          <input type="text" value="${name}" data-field="player-name" data-player-index="${index}" maxlength="18" aria-label="Commander name" />
+          ${renderSelect('player-kind', PLAYER_KINDS, player.type === 'human' ? 'human' : player.style, `data-player-index="${index}" aria-label="Played by"`)}
+          <button type="button" class="remove" data-action="remove-player" data-player-index="${index}" ${setup.players.length <= 2 ? 'disabled title="A campaign needs two commanders"' : 'title="Remove"'} aria-label="Remove ${name}">${renderCross()}</button>
         </div>
       `;
     })
     .join('');
+  return renderWindow(
+    'commanders-window',
+    'Commanders',
+    `
+      ${rows}
+      <button type="button" class="btn" data-action="add-player" ${setup.players.length >= 8 ? 'disabled' : ''}>Add commander</button>
+    `,
+  );
+}
 
-  const scoringOptions = (Object.keys(ATTACK_SCORING_LABELS) as AttackScoring[])
-    .map(
-      (scoring) =>
-        `<option value="${scoring}"${setup.options.attackScoring === scoring ? ' selected' : ''}>${ATTACK_SCORING_LABELS[scoring]}</option>`,
-    )
-    .join('');
-
-  const placementOptions = Object.entries(PLACEMENT_LABELS)
-    .map(
-      ([value, label]) =>
-        `<option value="${value}"${setup.options.placement === value ? ' selected' : ''}>${label}</option>`,
-    )
-    .join('');
-
-  const objectiveOptions = OBJECTIVE_PRESETS.map(
-    (preset) =>
-      `<option value="${preset.id}"${objectiveToPresetId(setup.options.objective) === preset.id ? ' selected' : ''}>${preset.label}</option>`,
-  ).join('');
-
-  const maxArmyChoices = [
+function renderRulesWindow({ options }: SetupConfig): string {
+  const limits = (counts: number[], unit: string) => [
     { value: '', label: 'No limit' },
-    { value: '10', label: '10 per territory' },
-    { value: '15', label: '15 per territory' },
-    { value: '20', label: '20 per territory' },
-    { value: '30', label: '30 per territory' },
-  ]
-    .map(
-      (choice) =>
-        `<option value="${choice.value}"${String(setup.options.maxArmiesPerTerritory ?? '') === choice.value ? ' selected' : ''}>${choice.label}</option>`,
-    )
-    .join('');
+    ...counts.map((count) => ({ value: String(count), label: `${count} ${unit}` })),
+  ];
+  return renderWindow(
+    'rules-window',
+    'Campaign rules',
+    `
+      ${renderRow('Objective', renderSelect('objective', OBJECTIVE_PRESETS.map(({ id, label }) => ({ value: id, label })), objectiveToPresetId(options.objective)))}
+      ${renderRow('Attack scoring', renderSelect('attack-scoring', fromLabels(ATTACK_SCORING_LABELS), options.attackScoring))}
+      ${renderRow('Placement', renderSelect('placement', fromLabels(PLACEMENT_LABELS), options.placement))}
+      ${renderRow('Free move', renderSelect('free-move', fromLabels(FREE_MOVE_LABELS), options.freeMove))}
+      ${renderRow('Max armies', renderSelect('max-armies', limits([10, 15, 20, 30], 'per territory'), String(options.maxArmiesPerTerritory ?? '')))}
+      ${renderRow('New armies', renderSelect('max-new-armies', limits([5, 8, 10, 15], 'per turn'), String(options.maxNewArmiesPerTurn ?? '')))}
+    `,
+  );
+}
 
-  const maxNewChoices = [
-    { value: '', label: 'No limit' },
-    { value: '5', label: '5 per turn' },
-    { value: '8', label: '8 per turn' },
-    { value: '10', label: '10 per turn' },
-    { value: '15', label: '15 per turn' },
-  ]
-    .map(
-      (choice) =>
-        `<option value="${choice.value}"${String(setup.options.maxNewArmiesPerTurn ?? '') === choice.value ? ' selected' : ''}>${choice.label}</option>`,
-    )
+export function renderSetupScreen(setup: SetupConfig, hasSavedGame: boolean): string {
+  const map = getMap(setup.mapId);
+  const isRandom = setup.mapId === setup.randomMapId;
+  const choices = [...MAPS, getMap(setup.randomMapId)]
+    .map((choice) => {
+      const random = choice.id === setup.randomMapId;
+      return `
+        <button type="button" class="btn map-choice" data-action="select-map" data-map-id="${choice.id}" aria-pressed="${choice.id === setup.mapId}">
+          <span${random ? ' id="random-map-thumb"' : ''}>${renderMapThumb(choice)}</span>${random ? 'Random map' : escapeHtml(choice.name)}
+        </button>`;
+    })
     .join('');
 
   return `
-    <div class="setup-screen">
-      <header class="setup-header">
-        <div class="eyebrow">1994 classic · browser edition</div>
-        <h1 class="title">CONQUEST</h1>
-        <p class="tagline">Command your armies. Conquer the world.</p>
-      </header>
-
-      <div class="setup-grid">
-        <section class="panel map-panel">
-          <div class="panel-heading">
-            <h2>Arena</h2>
-            <span class="panel-subtitle">Choose your battlefield</span>
-          </div>
-          <div class="map-cards">${mapCards}${renderRandomCard(setup)}</div>
-        </section>
-
-        <section class="panel players-panel">
-          <div class="panel-heading">
-            <h2>Commanders</h2>
-            <span class="panel-subtitle">Up to 8 players, human or computer</span>
-          </div>
-          <div class="player-rows">${playerRows}</div>
-          <button type="button" class="btn subtle add-player-btn" data-action="add-player" ${setup.players.length >= 8 ? 'disabled' : ''}>+ Add commander</button>
-          <p class="hint">Pass one screen between human commanders, or wage war against the computer. At least two commanders are required.</p>
-        </section>
-
-        <section class="panel options-panel">
-          <div class="panel-heading">
-            <h2>Campaign Rules</h2>
-            <span class="panel-subtitle">Tune the war to your liking</span>
-          </div>
-          <div class="options-grid">
-            <label class="field">
-              <span>Victory objective</span>
-              <select data-field="objective">${objectiveOptions}</select>
-            </label>
-            <label class="field">
-              <span>Attack scoring</span>
-              <select data-field="attack-scoring">${scoringOptions}</select>
-            </label>
-            <label class="field">
-              <span>Territory placement</span>
-              <select data-field="placement">
-                ${placementOptions}
-              </select>
-            </label>
-            <label class="field">
-              <span>Free move</span>
-              <select data-field="free-move">
-                <option value="always"${setup.options.freeMove === 'always' ? ' selected' : ''}>At end of turn</option>
-                <option value="after-conquest"${setup.options.freeMove === 'after-conquest' ? ' selected' : ''}>After a conquest</option>
-                <option value="none"${setup.options.freeMove === 'none' ? ' selected' : ''}>Never</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Max armies per territory</span>
-              <select data-field="max-armies">${maxArmyChoices}</select>
-            </label>
-            <label class="field">
-              <span>Max new armies per turn</span>
-              <select data-field="max-new-armies">${maxNewChoices}</select>
-            </label>
-          </div>
-          <p class="hint" id="arena-hint">${renderArenaHint(getMap(setup.mapId))}</p>
-        </section>
-      </div>
-
-      <footer class="setup-footer">
-        <button type="button" class="btn primary btn-lg" data-action="start-game">Start Campaign</button>
-        ${hasSavedGame ? `<button type="button" class="btn secondary btn-lg" data-action="resume-game">Resume Saved Campaign</button>` : ''}
-        <button type="button" class="btn ghost btn-lg" data-action="open-help">How to Play</button>
+    <div class="desk setup ${climateClass(map)}">
+      <main class="desk-main">
+        <div class="desk-column">
+          <header>
+            ${renderWordmark()}
+            <p>After the 1994 game by David Burns</p>
+          </header>
+          ${renderCommandersWindow(setup)}
+          ${renderRulesWindow(setup)}
+        </div>
+        <div class="map-area" id="map-preview">${renderMapPreviewSvg(map)}</div>
+        <div class="desk-column">${isRandom ? renderRandomWindow(setup) : renderFixedMapWindow(map)}</div>
+      </main>
+      <footer class="taskbar">
+        <button type="button" class="btn primary start" data-action="start-game">${renderCrown()}Start campaign</button>
+        <div class="map-choices" role="group" aria-label="Map">${choices}</div>
+        ${hasSavedGame ? '<button type="button" class="btn" data-action="resume-game">Resume</button>' : ''}
+        <button type="button" class="btn" data-action="open-help">How to play</button>
+        <span class="tray" id="map-facts">${renderMapFacts(map)}</span>
       </footer>
-      <p class="credits">A browser adaptation of Conquest v2.1 by David Burns (1994).</p>
     </div>
   `;
 }

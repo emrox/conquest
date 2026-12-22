@@ -85,11 +85,12 @@ describe('random maps', () => {
     // Saved games store only the code. If this fails on purpose, bump VERSION in random.ts.
     const fingerprint = (id: string) => {
       const { map, polygons } = generateRandomMap(parseRandomMapId(id)!);
-      const text = JSON.stringify([map.territories, map.continents, polygons.shapes, polygons.seaLanes, polygons.scenery]);
+      const regions = map.continents.map(({ id, name, bonus }) => ({ id, name, bonus })); // colours may change
+      const text = JSON.stringify([map.territories, regions, polygons.shapes, polygons.seaLanes, polygons.scenery]);
       return [...text].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0, 2166136261);
     };
-    expect(fingerprint('random1-4711-36-55-6-continents-normal')).toBe(1686374256);
-    expect(fingerprint('random1-4711-36-55-6-continents-normal-waste15-mixed-capitals4-wrap-ice')).toBe(323565858);
+    expect(fingerprint('random1-4711-36-55-6-continents-normal')).toBe(2051017925);
+    expect(fingerprint('random1-4711-36-55-6-continents-normal-waste15-mixed-capitals4-wrap-ice')).toBe(1760810109);
   });
 
   it('reads back its own codes, clamps settings and rejects anything else', () => {

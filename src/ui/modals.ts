@@ -1,4 +1,4 @@
-import { AI_STYLE_LABELS, ATTACK_SCORING_LABELS, objectiveLabel, PLACEMENT_LABELS } from '../game/config';
+import { ATTACK_SCORING_LABELS, FREE_MOVE_LABELS, objectiveLabel, PLACEMENT_LABELS, playerKindLabel } from '../game/config';
 import {
   computeReinforcements,
   countArmies,
@@ -8,6 +8,20 @@ import {
 import type { GameState, MapDefinition } from '../game/types';
 import { escapeHtml } from './dom';
 import type { UiState } from './types';
+import { renderCross } from './windows';
+
+/** A window on top of everything else. Only the end of a campaign cannot be closed. */
+function renderDialog(title: string, body: string, { wide = false, closable = true } = {}): string {
+  return `
+    <section class="window dialog${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${title}">
+      <header class="title-bar">
+        <h2>${title}</h2>
+        ${closable ? `<button type="button" data-action="close-modal" aria-label="Close">${renderCross()}</button>` : ''}
+      </header>
+      <div class="window-body">${body}</div>
+    </section>
+  `;
+}
 
 function renderStandingsTable(state: GameState, map: MapDefinition): string {
   const sorted = [...state.players].sort((a, b) => {
@@ -17,37 +31,29 @@ function renderStandingsTable(state: GameState, map: MapDefinition): string {
   });
   const rows = sorted
     .map((player) => {
-      const territories = countTerritories(state, map, player.id);
-      const armies = countArmies(state, map, player.id);
-      const income = computeReinforcements(state, map, player.id);
       const regions = getOwnedContinents(state, map, player.id);
+      const current = player.id === state.currentPlayerIndex && state.phase !== 'gameover';
       return `
-        <tr class="${player.alive ? '' : 'eliminated'}${player.id === state.currentPlayerIndex && state.phase !== 'gameover' ? ' current' : ''}">
-          <td>
-            <span class="table-player" style="--player-color:${player.color}">
-              <span class="summary-dot"></span>
-              <span>${escapeHtml(player.name)}</span>
-              <span class="table-type">${player.type === 'ai' ? `${AI_STYLE_LABELS[player.style]} AI` : 'Human'}</span>
-            </span>
-          </td>
-          <td class="num">${territories}</td>
-          <td class="num">${armies}</td>
-          <td class="num">+${income}</td>
-          <td>${regions.length === 0 ? '<span class="muted">—</span>' : regions.map((region) => `<span class="mini-continent" style="--mini-color:${region.color}">${escapeHtml(region.name)}</span>`).join('')}</td>
+        <tr class="${current ? 'current' : ''}${player.alive ? '' : ' eliminated'}"${current ? ' aria-current="true"' : ''}>
+          <th scope="row"><span class="swatch" style="background:${player.color}"></span>${escapeHtml(player.name)}<small>${player.alive ? playerKindLabel(player) : 'Eliminated'}</small></th>
+          <td>${countTerritories(state, map, player.id)}</td>
+          <td>${countArmies(state, map, player.id)}</td>
+          <td>+${computeReinforcements(state, map, player.id)}</td>
+          <td class="regions">${regions.length > 0 ? regions.map((region) => escapeHtml(region.name)).join(', ') : 'None'}</td>
         </tr>
       `;
     })
     .join('');
 
   return `
-    <table class="standings-table">
+    <table class="data-table">
       <thead>
         <tr>
-          <th>Commander</th>
-          <th class="num">Territories</th>
-          <th class="num">Armies</th>
-          <th class="num">Income</th>
-          <th>Regions held</th>
+          <th scope="col">Commander</th>
+          <th scope="col">Territories</th>
+          <th scope="col">Armies</th>
+          <th scope="col">Income</th>
+          <th scope="col" class="regions">Regions held</th>
         </tr>
       </thead>
       <tbody>${rows}</tbody>
@@ -56,15 +62,14 @@ function renderStandingsTable(state: GameState, map: MapDefinition): string {
 }
 
 function renderHistoryChart(state: GameState, metric: 'armies' | 'territories'): string {
-  if (state.history.length < 2) return '';
   const snapshots = state.history.slice(-30);
   const maxValue = Math.max(
     1,
     ...snapshots.flatMap((snapshot) => (metric === 'armies' ? snapshot.armies : snapshot.territories)),
   );
-  const width = 520;
+  const width = 360;
   const height = 150;
-  const padLeft = 28;
+  const padLeft = 32;
   const padRight = 10;
   const padTop = 10;
   const padBottom = 22;
@@ -91,59 +96,43 @@ function renderHistoryChart(state: GameState, metric: 'armies' | 'territories'):
           return `${xFor(index).toFixed(1)},${yFor(value).toFixed(1)}`;
         })
         .join(' ');
-      return `<polyline class="chart-line" points="${points}" stroke="${player.color}" />`;
+      return `<polyline class="chart-outline" points="${points}" /><polyline class="chart-line" points="${points}" stroke="${player.color}" />`;
     })
     .join('');
 
   const legend = state.players
     .map(
       (player) =>
-        `<span class="chart-legend-item"><span class="legend-dot" style="background:${player.color}"></span>${escapeHtml(player.name)}</span>`,
+        `<li><span class="swatch" style="background:${player.color}"></span>${escapeHtml(player.name)}</li>`,
     )
     .join('');
 
   return `
-    <div class="chart-card">
+    <div>
       <h3>${metric === 'armies' ? 'Armies over time' : 'Territories over time'}</h3>
-      <svg class="history-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${metric} chart">
+      <svg class="history-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${metric} chart">
         ${gridLines}
         ${lines}
       </svg>
-      <div class="chart-legend">${legend}</div>
+      <ul class="chart-legend">${legend}</ul>
     </div>
   `;
+}
+
+function renderCharts(state: GameState): string {
+  return state.history.length >= 2
+    ? `<div class="chart-grid">${renderHistoryChart(state, 'armies')}${renderHistoryChart(state, 'territories')}</div>`
+    : '<p class="note">History graphs appear after the first completed turn.</p>';
 }
 
 function renderStatsModal(state: GameState, map: MapDefinition): string {
-  const charts =
-    state.history.length >= 2
-      ? `<div class="chart-grid">${renderHistoryChart(state, 'armies')}${renderHistoryChart(state, 'territories')}</div>`
-      : `<p class="hint">History graphs appear after the first completed turn.</p>`;
-  return `
-    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-label="Standings">
-      <div class="modal-head">
-        <div>
-          <div class="eyebrow">Campaign report</div>
-          <h2>Standings</h2>
-        </div>
-        <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close standings">×</button>
-      </div>
-      ${renderStandingsTable(state, map)}
-      ${charts}
-    </div>
-  `;
+  return renderDialog('Standings', renderStandingsTable(state, map) + renderCharts(state), { wide: true });
 }
 
 function renderHelpModal(): string {
-  return `
-    <div class="modal-card modal-wide" role="dialog" aria-modal="true" aria-label="How to play">
-      <div class="modal-head">
-        <div>
-          <div class="eyebrow">Field manual</div>
-          <h2>How to Play</h2>
-        </div>
-        <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close rules">×</button>
-      </div>
+  return renderDialog(
+    'How to play',
+    `
       <div class="help-body">
         <section>
           <h3>Objective</h3>
@@ -152,19 +141,19 @@ function renderHelpModal(): string {
         <section>
           <h3>Each turn has three phases</h3>
           <ol>
-            <li><strong>Placement.</strong> You receive <code>max(2, territories ÷ 3)</code> armies plus bonuses for every region you control entirely and <code>+2</code> for every capital (★) you hold. Click one of your territories, choose how many armies to send there, then deploy. You must deploy all reinforcements before attacking.</li>
+            <li><strong>Placement.</strong> You receive <code>max(2, territories ÷ 3)</code> armies plus bonuses for every region you control entirely and <code>+2</code> for every capital you hold. Click one of your territories, choose how many armies to send there, then deploy. You must deploy all reinforcements before attacking.</li>
             <li><strong>Attack.</strong> Click one of your territories with at least 2 armies, then click a bordering enemy territory. One battle is resolved per click. If you wipe out the defending armies, you choose how many armies to move into the captured territory (at least one, and at least one must remain behind).</li>
-            <li><strong>Freemove.</strong> You may move armies once between two bordering territories you own, leaving at least one army in the origin. When free moves are disabled, your turn ends after the attack phase.</li>
+            <li><strong>Free move.</strong> You may move armies once between two bordering territories you own, leaving at least one army in the origin. When free moves are disabled, your turn ends after the attack phase.</li>
           </ol>
         </section>
         <section>
           <h3>Attack scoring</h3>
           <ul>
-            <li><strong>Even Chances.</strong> A coin-flip for each battle; an attacker must have at least as many armies as the defender to attack.</li>
-            <li><strong>Weighted by Armies.</strong> Each battle favours whoever has more armies on the two territories involved.</li>
-            <li><strong>Wildly Random.</strong> Every battle has an unpredictable chance of favouring either side.</li>
-            <li><strong>Simulated Dice.</strong> Up to three attacking dice against up to two defending dice. Highest rolls are compared; ties favour the defender.</li>
-            <li><strong>Pure Logic.</strong> Each battle costs both sides one army. An attacker needs at least two more armies than the defender.</li>
+            <li><strong>Even chances.</strong> A coin-flip for each battle; an attacker must have at least as many armies as the defender to attack.</li>
+            <li><strong>Weighted by armies.</strong> Each battle favours whoever has more armies on the two territories involved.</li>
+            <li><strong>Wildly random.</strong> Every battle has an unpredictable chance of favouring either side.</li>
+            <li><strong>Simulated dice.</strong> Up to three attacking dice against up to two defending dice. Highest rolls are compared; ties favour the defender.</li>
+            <li><strong>Pure logic.</strong> Each battle costs both sides one army. An attacker needs at least two more armies than the defender.</li>
           </ul>
         </section>
         <section>
@@ -178,10 +167,11 @@ function renderHelpModal(): string {
             <li>An enemy commander with one territory left is one conquest away from elimination.</li>
           </ul>
         </section>
-        <p class="credits">Based on Conquest v2.1 by David Burns (1994). This browser edition preserves the classic risk-style rules and three-phase turn structure.</p>
+        <p class="note">Based on Conquest v2.1 by David Burns (1994). This browser edition preserves the classic risk-style rules and three-phase turn structure.</p>
       </div>
-    </div>
-  `;
+    `,
+    { wide: true },
+  );
 }
 
 function booleanLabel(value: string | number | null): string {
@@ -189,62 +179,48 @@ function booleanLabel(value: string | number | null): string {
 }
 
 function renderMenuModal(state: GameState, map: MapDefinition): string {
-  const freeMoveLabel =
-    state.options.freeMove === 'always'
-      ? 'At end of turn'
-      : state.options.freeMove === 'after-conquest'
-        ? 'After a conquest'
-        : 'Never';
-  return `
-    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Campaign menu">
-      <div class="modal-head">
-        <div>
-          <div class="eyebrow">${escapeHtml(map.name)} · ${map.territories.length} territories</div>
-          <h2>Campaign Menu</h2>
-        </div>
-        <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close menu">×</button>
-      </div>
+  return renderDialog(
+    'Campaign menu',
+    `
+      <p><strong>${escapeHtml(map.name)}</strong>, ${map.territories.length} territories</p>
       <dl class="settings-list">
         <div><dt>Objective</dt><dd>${escapeHtml(objectiveLabel(state.options.objective))}</dd></div>
         <div><dt>Attack scoring</dt><dd>${escapeHtml(ATTACK_SCORING_LABELS[state.options.attackScoring])}</dd></div>
         <div><dt>Placement</dt><dd>${PLACEMENT_LABELS[state.options.placement]}</dd></div>
-        <div><dt>Free move</dt><dd>${freeMoveLabel}</dd></div>
+        <div><dt>Free move</dt><dd>${FREE_MOVE_LABELS[state.options.freeMove]}</dd></div>
         <div><dt>Max armies / territory</dt><dd>${booleanLabel(state.options.maxArmiesPerTerritory)}</dd></div>
         <div><dt>Max new armies / turn</dt><dd>${booleanLabel(state.options.maxNewArmiesPerTurn)}</dd></div>
       </dl>
-      <p class="hint">Progress is saved automatically in this browser. Returning to setup keeps this campaign resumable.</p>
+      <p class="note">Progress is saved automatically in this browser. Returning to setup keeps this campaign resumable.</p>
       <div class="button-row">
-        <button type="button" class="btn primary" data-action="close-modal">Resume Campaign</button>
-        <button type="button" class="btn subtle" data-action="return-setup">Return to Setup</button>
+        <button type="button" class="btn primary" data-action="close-modal">Keep playing</button>
+        <button type="button" class="btn" data-action="return-setup">Return to setup</button>
       </div>
-    </div>
-  `;
+    `,
+  );
 }
 
 function renderGameOverModal(state: GameState, map: MapDefinition): string {
   const winner = state.winnerId !== null ? state.players[state.winnerId] : null;
-  return `
-    <div class="modal-card modal-wide modal-gameover" role="dialog" aria-modal="true" aria-label="Campaign over">
-      <div class="victory-banner" style="--winner-color:${winner?.color ?? '#f5c451'}">
-        <div class="eyebrow">Campaign complete</div>
-        <h2>${winner ? escapeHtml(winner.name) : 'No winner'} prevails</h2>
-        <p>${state.winReason ? escapeHtml(state.winReason) : ''}</p>
+  return renderDialog(
+    'Campaign complete',
+    `
+      <p class="victor"><span class="swatch" style="background:${winner?.color ?? 'transparent'}"></span>${winner ? escapeHtml(winner.name) : 'Nobody'} prevails</p>
+      ${state.winReason ? `<p>${escapeHtml(state.winReason)}</p>` : ''}
+      ${renderStandingsTable(state, map)}
+      ${renderCharts(state)}
+      <div class="button-row">
+        <button type="button" class="btn primary" data-action="rematch">Rematch</button>
+        <button type="button" class="btn" data-action="new-setup">New campaign</button>
       </div>
-      <div class="gameover-body">
-        ${renderStandingsTable(state, map)}
-        ${state.history.length >= 2 ? `<div class="chart-grid single">${renderHistoryChart(state, 'territories')}</div>` : ''}
-        <div class="button-row center">
-          <button type="button" class="btn primary btn-lg" data-action="rematch">Rematch</button>
-          <button type="button" class="btn secondary btn-lg" data-action="new-setup">New Setup</button>
-        </div>
-      </div>
-    </div>
-  `;
+    `,
+    { wide: true, closable: false },
+  );
 }
 
 export function renderOverlay(state: GameState | null, map: MapDefinition | null, ui: UiState): string {
   if (state && map && state.phase === 'gameover') {
-    return `<div class="modal-backdrop gameover-backdrop">${renderGameOverModal(state, map)}</div>`;
+    return `<div class="modal-backdrop">${renderGameOverModal(state, map)}</div>`;
   }
   if (!ui.modal) return '';
   let content = '';

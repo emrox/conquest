@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PLAYER_COLORS } from '../src/game/config';
 import { createGame, endTurn } from '../src/game/engine';
 import { getMap } from '../src/game/maps';
 import { parseRandomMapId } from '../src/game/maps/random';
@@ -35,15 +36,17 @@ describe('UI rendering', () => {
     const html = renderSetupScreen(setup, true);
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;img src=x');
-    expect(html).toContain('Resume Saved Campaign');
+    expect(html).toContain('data-action="resume-game"');
   });
 
   it('starts fair by default and counts the random map extras in use', () => {
     const setup = defaultSetup();
+    expect(renderSetupScreen(setup, false)).not.toContain('More options');
+    setup.mapId = setup.randomMapId;
     const plain = renderSetupScreen(setup, false);
     expect(plain).toContain('<option value="fair" selected>');
     expect(plain).toContain('More options</summary>');
-    setup.randomMapId = 'random1-5-36-55-6-continents-normal-waste10-wrap-ice';
+    setup.mapId = setup.randomMapId = 'random1-5-36-55-6-continents-normal-waste10-wrap-ice';
     expect(renderSetupScreen(setup, false)).toContain('3 active');
   });
 
@@ -51,6 +54,15 @@ describe('UI rendering', () => {
     const setup = defaultSetup();
     setup.options.placement = 'random';
     expect(normalizeSetup(setup).options.placement).toBe('random');
+  });
+
+  it('replaces commander colours that are no longer offered', () => {
+    const setup = defaultSetup();
+    setup.players[0].color = '#e5484d';
+    setup.players[1].color = PLAYER_COLORS[5];
+    const [first, second] = normalizeSetup(setup).players;
+    expect(first.color).toBe(PLAYER_COLORS[0]);
+    expect(second.color).toBe(PLAYER_COLORS[5]);
   });
 
   it('normalizes malformed stored setup data', () => {
@@ -83,9 +95,9 @@ describe('UI rendering', () => {
     const map = getMap('europe');
     const state = makeState();
     const ui = createUiState();
-    expect(renderOverlay(null, null, { ...ui, modal: 'help' })).toContain('How to Play');
+    expect(renderOverlay(null, null, { ...ui, modal: 'help' })).toContain('How to play');
     expect(renderOverlay(state, map, { ...ui, modal: 'stats' })).toContain('Standings');
-    expect(renderOverlay(state, map, { ...ui, modal: 'menu' })).toContain('Campaign Menu');
+    expect(renderOverlay(state, map, { ...ui, modal: 'menu' })).toContain('Campaign menu');
     expect(renderOverlay(state, map, ui)).toBe('');
 
     state.phase = 'attack';

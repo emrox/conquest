@@ -78,6 +78,8 @@ export interface MapDefinition {
   continents: ContinentDefinition[];
   territories: TerritoryDefinition[];
   climate?: Climate;
+  /** The land runs on beyond the map, so it is drawn inside a frame. */
+  cropped?: boolean;
 }
 
 export interface TerritoryState {
