@@ -1,0 +1,80 @@
+import type { MapDefinition } from '../types';
+import { europeMap } from './europe';
+import { worldMap } from './world';
+
+export const MAPS: MapDefinition[] = [worldMap, europeMap];
+
+export function getMap(mapId: string): MapDefinition {
+  const map = MAPS.find((candidate) => candidate.id === mapId);
+  if (!map) {
+    throw new Error(`Unknown map: ${mapId}`);
+  }
+  return map;
+}
+
+export function validateMap(map: MapDefinition): string[] {
+  const errors: string[] = [];
+  const ids = new Set<string>();
+  const continentIds = new Set(map.continents.map((continent) => continent.id));
+
+  for (const territory of map.territories) {
+    if (ids.has(territory.id)) {
+      errors.push(`Duplicate territory id: ${territory.id}`);
+    }
+    ids.add(territory.id);
+    if (!continentIds.has(territory.continent)) {
+      errors.push(`Territory ${territory.id} references unknown continent ${territory.continent}`);
+    }
+    if (territory.x < 0 || territory.x > map.width || territory.y < 0 || territory.y > map.height) {
+      errors.push(`Territory ${territory.id} is outside map bounds`);
+    }
+    if (territory.neighbors.includes(territory.id)) {
+      errors.push(`Territory ${territory.id} borders itself`);
+    }
+  }
+
+  for (const territory of map.territories) {
+    for (const neighborId of territory.neighbors) {
+      if (!ids.has(neighborId)) {
+        errors.push(`Territory ${territory.id} references missing neighbor ${neighborId}`);
+        continue;
+      }
+      const neighbor = map.territories.find((candidate) => candidate.id === neighborId)!;
+      if (!neighbor.neighbors.includes(territory.id)) {
+        errors.push(`Adjacency is not symmetric: ${territory.id} -> ${neighborId}`);
+      }
+    }
+  }
+
+  if (map.territories.length > 0) {
+    const visited = new Set<string>();
+    const first = map.territories[0].id;
+    const queue = [first];
+    visited.add(first);
+    while (queue.length > 0) {
+      const currentId = queue.shift()!;
+      const current = map.territories.find((candidate) => candidate.id === currentId)!;
+      for (const neighborId of current.neighbors) {
+        if (!visited.has(neighborId)) {
+          visited.add(neighborId);
+          queue.push(neighborId);
+        }
+      }
+    }
+    if (visited.size !== map.territories.length) {
+      errors.push(`Map graph is not connected (${visited.size}/${map.territories.length} reachable)`);
+    }
+  }
+
+  for (const continent of map.continents) {
+    const members = map.territories.filter((territory) => territory.continent === continent.id);
+    if (members.length === 0) {
+      errors.push(`Continent ${continent.id} has no territories`);
+    }
+    if (continent.bonus < 0) {
+      errors.push(`Continent ${continent.id} has a negative bonus`);
+    }
+  }
+
+  return errors;
+}

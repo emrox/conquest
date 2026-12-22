@@ -1,0 +1,84 @@
+# Conquest — Browser Edition
+
+A browser adaptation of **Conquest v2.1** (1994) by David Burns, the classic
+risk-style strategy game of conquering territories and eliminating rival
+commanders.
+
+The game runs entirely in the browser as a static single-page app: no backend,
+no accounts, and no runtime dependencies.
+
+## Quick start
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite (usually `http://localhost:5173`).
+
+```bash
+npm test        # unit, engine, AI simulation, and render tests
+npm run build   # typecheck and produce dist/
+npm run preview # serve the production build
+```
+
+## Features
+
+- **Two maps:** World (42 territories, 6 regions) and Europe (27 territories,
+  7 regions).
+- **2–8 players:** mix local human commanders with computer opponents.
+- **AI commanders:** Balanced, Aggressive, and Defensive styles.
+- **Three-phase turns:** Placement, Attack, and Freemove, like the original.
+- **Victory objective:** conquer all territories, reach a percentage target, or
+  lead in armies/territories after a set number of rounds.
+- **Attack scoring modes:** Even Chances, Weighted by Armies, Wildly Random,
+  Simulated Dice (Risk-style dice), and Pure Logic.
+- **Campaign options:** random or partitioned starting positions, optional
+  free-move restrictions, maximum armies per territory, and maximum new armies
+  per turn.
+- **Automatic saves:** campaigns are saved to `localStorage` after every action
+  and can be resumed from the setup screen.
+- **Standings and history graphs:** inspect territories, armies, income, held
+  regions, and per-turn history.
+- **Responsive layout:** playable on desktop and smaller screens.
+
+## How to play
+
+1. Choose a map and configure commanders and campaign rules.
+2. **Placement:** deploy all of your new armies. Income is
+   `max(2, territories ÷ 3)` plus bonuses for every complete region you hold.
+3. **Attack:** click one of your territories with at least 2 armies, then click a
+   highlighted bordering enemy territory. When you defeat the defenders, choose
+   how many armies to move into the captured territory. At least one army must
+   stay in every territory.
+4. **Freemove:** optionally move armies once between two bordering owned
+   territories, leaving at least one behind, then end your turn.
+5. Eliminate all rivals or complete the chosen victory objective.
+
+Click **Rules** in the game or **How to Play** on the setup screen for the full
+rules, including each attack-scoring mode.
+
+## Project layout
+
+```text
+src/
+  game/            Pure game logic, maps, AI, persistence (no DOM)
+  ui/              Setup screen, SVG board, game view, modals, controller
+  main.ts          Entry point
+  style.css        All styling
+tests/             Vitest test suites
+```
+
+See [AGENTS.md](./AGENTS.md) for architecture details, invariants, and
+contribution notes.
+
+## Original game files
+
+The `original/` directory (gitignored) contains the DOS-era Conquest v2.1
+reference files (`CONQUEST.EXE`, help text, maps, etc.). They are included only
+as design reference; the browser edition does not load or depend on them.
+
+## Credits
+
+Based on **Conquest v2.1** by David Burns (1994). This browser edition preserves
+the spirit of the original three-phase risk-style game.

@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { createGame, endTurn } from '../src/game/engine';
+import { getMap } from '../src/game/maps';
+import { renderBoardSvg, renderMapPreviewSvg } from '../src/ui/board';
+import { renderGameView } from '../src/ui/gameView';
+import { renderOverlay } from '../src/ui/modals';
+import { renderSetupScreen } from '../src/ui/setupView';
+import { normalizeSetup, defaultSetup } from '../src/ui/setupView';
+import { createUiState } from '../src/ui/types';
+
+function makeState() {
+  return createGame({
+    mapId: 'europe',
+    players: [
+      { name: 'Red <script>', color: '#e5484d', type: 'human', style: 'balanced' },
+      { name: 'Blue', color: '#3b82f6', type: 'ai', style: 'balanced' },
+    ],
+    options: {
+      objective: { type: 'conquer-all' },
+      attackScoring: 'weighted',
+      placement: 'random',
+      freeMove: 'always',
+      maxArmiesPerTerritory: null,
+      maxNewArmiesPerTurn: null,
+    },
+    seed: 42,
+  });
+}
+
+describe('UI rendering', () => {
+  it('escapes player names in the setup screen', () => {
+    const setup = defaultSetup();
+    setup.players[0].name = '<img src=x onerror=alert(1)>';
+    const html = renderSetupScreen(setup, true);
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img src=x');
+    expect(html).toContain('Resume Saved Campaign');
+  });
+
+  it('normalizes malformed stored setup data', () => {
+    const normalized = normalizeSetup({
+      mapId: 'missing',
+      players: [{ name: 'Only', color: 'bad', type: 'human', style: 'defensive' }],
+      options: { ...defaultSetup().options, attackScoring: 'nonsense' as never },
+    });
+    expect(normalized.mapId).toBe('world');
+    expect(normalized.players.length).toBe(2);
+    expect(normalized.options.attackScoring).toBe('weighted');
+  });
+
+  it('renders map previews, the board, and the game shell', () => {
+    const map = getMap('europe');
+    const state = makeState();
+    expect(renderMapPreviewSvg(map)).toContain('map-preview');
+    const board = renderBoardSvg(state, map, createUiState());
+    expect(board).toContain('territory-layer');
+    expect(board).toContain('data-id="france"');
+    const shell = renderGameView(state, map, createUiState());
+    expect(shell).toContain('game-shell');
+    expect(shell).toContain('Placement');
+    expect(shell).toContain('Red &lt;script&gt;');
+  });
+
+  it('renders each overlay type', () => {
+    const map = getMap('europe');
+    const state = makeState();
+    const ui = createUiState();
+    expect(renderOverlay(null, null, { ...ui, modal: 'help' })).toContain('How to Play');
+    expect(renderOverlay(state, map, { ...ui, modal: 'stats' })).toContain('Standings');
+    expect(renderOverlay(state, map, { ...ui, modal: 'menu' })).toContain('Campaign Menu');
+    expect(renderOverlay(state, map, ui)).toBe('');
+
+    state.phase = 'attack';
+    endTurn(state, map);
+    state.phase = 'attack';
+    endTurn(state, map);
+    const gameoverHtml = renderOverlay(
+      { ...state, phase: 'gameover', winnerId: 0, winReason: 'Test victory.' },
+      map,
+      ui,
+    );
+    expect(gameoverHtml).toContain('Campaign complete');
+    expect(gameoverHtml).toContain('Test victory.');
+    expect(gameoverHtml).toContain('Rematch');
+  });
+});
